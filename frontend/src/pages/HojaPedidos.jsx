@@ -6,6 +6,7 @@ import BloqueosCargaMasiva from './BloqueosCargaMasiva.jsx';
 import PedidoSeguimiento from './PedidoSeguimiento.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import EnviosOriginales from './EnviosOriginales.jsx';
+import PedidosManualesLista from './PedidosManualesLista.jsx';
 
 const ETIQUETA = {
   PLANIFICADO: ['Planificado', 'n'], EN_RUTA: ['En ruta', 'a'],
@@ -25,8 +26,9 @@ const LIMITE = 100;
  * pantallas de pedidos del prototipo —gestión, alta, carga masiva y seguimiento— en pestañas,
  * para no añadir entradas al menú lateral, que sigue teniendo las cuatro vistas del caso.
  *
- * La tabla muestra lo que publica el backend. La carga masiva tiene dos archivos mensuales,
- * ventas y calles bloqueadas, cada uno con su endpoint; el alta dice en su pie hasta dónde llega.
+ * Las altas manuales se consultan al servidor; el historial operativo muestra solo lo que
+ * realmente publica la corrida. La carga mensual (ventas o calles bloqueadas) afecta a las
+ * siguientes corridas.
  */
 export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo, mapaDatos, fuente,
   pedidosDelInstante = null, instante = null, alVerEnMapa = null, alActualizarDatos = () => {} }) {
@@ -34,6 +36,8 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
   const [filtro, setFiltro] = useState('');
   const [seguido, setSeguido] = useState(null);
   const [archivoMasivo, setArchivoMasivo] = useState('ventas');
+  const [version, setVersion] = useState(0);
+  const actualizarDatos = () => { setVersion(v => v + 1); alActualizarDatos(); };
 
   const filas = useMemo(() => pedidosDelInstante ?? [
     ...(ejecucion?.rutas || []).flatMap(ruta => ruta.paradas.map(pedido => ({
@@ -56,7 +60,8 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
         onClick={() => { setPestana(clave); setSeguido(null); }}>{titulo}</button>)}
     </div>
 
-    {pestana === 'nuevo' && <PedidoNuevo almacenes={mapaDatos?.almacenes || []} />}
+    {pestana === 'nuevo' && <PedidoNuevo almacenes={mapaDatos?.almacenes || []}
+      ejecucion={ejecucion} alActualizarDatos={actualizarDatos} />}
     {pestana === 'masiva' && <>
       <div className="filtro-opciones carga-tipo" role="group" aria-label="Archivo mensual a cargar">
         {[['ventas', 'Ventas'], ['bloqueos', 'Calles bloqueadas']].map(([clave, titulo]) =>
@@ -65,14 +70,15 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
             onClick={() => setArchivoMasivo(clave)}>{titulo}</button>)}
       </div>
       {archivoMasivo === 'ventas'
-        ? <PedidoCargaMasiva periodo={periodo} alActualizarDatos={alActualizarDatos} />
-        : <BloqueosCargaMasiva periodo={periodo} alActualizarDatos={alActualizarDatos} />}
+        ? <PedidoCargaMasiva periodo={periodo} alActualizarDatos={actualizarDatos} />
+        : <BloqueosCargaMasiva periodo={periodo} alActualizarDatos={actualizarDatos} />}
     </>}
 
     {pestana === 'registrados' && (enSeguimiento
       ? <PedidoSeguimiento pedido={enSeguimiento} planes={planes}
         situacion={enSeguimiento.situacion} alVolver={() => setSeguido(null)} />
       : <>
+        <PedidosManualesLista periodo={periodo} version={version} />
         <EnviosOriginales planes={planes} instante={instante || ejecucion?.reloj}
           alVerEnMapa={ejecucion ? alVerEnMapa : null} />
         <div className="kpis">

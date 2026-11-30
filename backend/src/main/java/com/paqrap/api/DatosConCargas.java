@@ -34,6 +34,11 @@ final class DatosConCargas implements DatosFuente {
     private final CargasDePedidos cargas;
     private final CargasDeBloqueos bloqueosCargados;
 
+    /** Sin bloqueos cargados (pruebas y usos que solo reemplazan ventas). */
+    DatosConCargas(DatosFuente base, CargasDePedidos cargas) {
+        this(base, cargas, new CargasDeBloqueos(new BloqueosEnArchivos("")));
+    }
+
     DatosConCargas(DatosFuente base, CargasDePedidos cargas, CargasDeBloqueos bloqueosCargados) {
         this.base = base;
         this.cargas = cargas;
@@ -46,10 +51,10 @@ final class DatosConCargas implements DatosFuente {
         @Primary
         DatosFuente datosFuente(ObjectProvider<DatosService> archivos,
                                 ObjectProvider<MysqlDatosService> mysql, CargasDePedidos cargas,
-                                CargasDeBloqueos bloqueos) {
+                                CargasDeBloqueos bloqueos, PedidosManuales manuales) {
             MysqlDatosService deMysql = mysql.getIfAvailable();
             DatosFuente base = deMysql != null ? deMysql : archivos.getObject();
-            return new DatosConCargas(base, cargas, bloqueos);
+            return new DatosConPedidosManuales(new DatosConCargas(base, cargas, bloqueos), manuales);
         }
     }
 
@@ -136,7 +141,7 @@ final class DatosConCargas implements DatosFuente {
             throw new ApiException(HttpStatus.BAD_REQUEST, "SIN_PEDIDOS",
                     "No hay pedidos en las fechas seleccionadas.");
         }
-        return new DatosEntrada(List.copyOf(ventas), List.copyOf(bloqueos), mantenimiento);
+        return new DatosEntrada(DatosFuente.distinguirMeses(ventas), List.copyOf(bloqueos), mantenimiento);
     }
 
     @Override
@@ -163,7 +168,7 @@ final class DatosConCargas implements DatosFuente {
 
     @Override public List<Vehiculo> flota() { return base.flota(); }
 
-    private static int jornadasDelMes(PlanMantenimiento plan, YearMonth mes) {
+    static int jornadasDelMes(PlanMantenimiento plan, YearMonth mes) {
         int jornadas = 0;
         for (LocalDate dia = mes.atDay(1); !dia.isAfter(mes.atEndOfMonth()); dia = dia.plusDays(1)) {
             if (!plan.unidadesDelDia(dia).isEmpty()) jornadas++;

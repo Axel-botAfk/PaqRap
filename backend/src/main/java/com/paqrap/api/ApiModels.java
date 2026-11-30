@@ -234,6 +234,16 @@ public final class ApiModels {
                                    LocalDateTime primerPedido, LocalDateTime ultimoPedido,
                                    LocalDateTime cargadoEn, boolean persistente, Boolean reemplazo) { }
 
+    /**
+     * Resultado de una carga masiva de bloqueos. {@code destino} dice dónde quedó guardada
+     * ({@code MYSQL} o {@code ARCHIVOS}); {@code reemplazo}, si el mes ya tenía bloqueos.
+     */
+    public record CargaBloqueosVista(String periodo, String nombre, int leidas, int registros,
+                                     int descartados, List<LineaRechazadaVista> errores,
+                                     LocalDateTime primerInicio, LocalDateTime ultimoFin,
+                                     LocalDateTime cargadoEn, boolean persistente, String destino,
+                                     Boolean reemplazo) { }
+
     public record AlmacenVista(String id, String tipo, Coordenada ubicacion,
                                int stockInicial) { }
     public record BloqueoVista(LocalDateTime inicio, LocalDateTime fin,

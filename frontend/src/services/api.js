@@ -66,6 +66,12 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: contenido
     }),
   quitarVentas: (periodo) => solicitud(`/api/datos/ventas/${encodeURIComponent(periodo)}`, { method: 'DELETE' }),
+  cargasBloqueos: () => solicitud('/api/datos/bloqueos'),
+  cargarBloqueos: (periodo, nombre, contenido) => solicitud(
+    `/api/datos/bloqueos?periodo=${encodeURIComponent(periodo)}&nombre=${encodeURIComponent(nombre || '')}`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: contenido
+    }),
+  quitarBloqueos: (periodo) => solicitud(`/api/datos/bloqueos/${encodeURIComponent(periodo)}`, { method: 'DELETE' }),
   flota: () => solicitud('/api/flota'),
   actualizarTipoFlota: (tipo, datos) => solicitud(`/api/flota/tipos/${encodeURIComponent(tipo)}`, {
     method: 'PUT', headers: JSON_CUERPO, body: JSON.stringify(datos)

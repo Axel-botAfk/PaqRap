@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { fecha, numero } from '../formato.js';
 import PedidoNuevo from './PedidoNuevo.jsx';
 import PedidoCargaMasiva from './PedidoCargaMasiva.jsx';
+import BloqueosCargaMasiva from './BloqueosCargaMasiva.jsx';
 import PedidoSeguimiento from './PedidoSeguimiento.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import EnviosOriginales from './EnviosOriginales.jsx';
@@ -24,14 +25,15 @@ const LIMITE = 100;
  * pantallas de pedidos del prototipo —gestión, alta, carga masiva y seguimiento— en pestañas,
  * para no añadir entradas al menú lateral, que sigue teniendo las cuatro vistas del caso.
  *
- * La tabla muestra lo que publica el backend. El alta y la carga masiva no tienen endpoint:
- * cada una dice en su pie hasta dónde llega.
+ * La tabla muestra lo que publica el backend. La carga masiva tiene dos archivos mensuales,
+ * ventas y calles bloqueadas, cada uno con su endpoint; el alta dice en su pie hasta dónde llega.
  */
 export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo, mapaDatos, fuente,
   pedidosDelInstante = null, instante = null, alVerEnMapa = null, alActualizarDatos = () => {} }) {
   const [pestana, setPestana] = useState('registrados');
   const [filtro, setFiltro] = useState('');
   const [seguido, setSeguido] = useState(null);
+  const [archivoMasivo, setArchivoMasivo] = useState('ventas');
 
   const filas = useMemo(() => pedidosDelInstante ?? [
     ...(ejecucion?.rutas || []).flatMap(ruta => ruta.paradas.map(pedido => ({
@@ -55,7 +57,17 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
     </div>
 
     {pestana === 'nuevo' && <PedidoNuevo almacenes={mapaDatos?.almacenes || []} />}
-    {pestana === 'masiva' && <PedidoCargaMasiva periodo={periodo} alActualizarDatos={alActualizarDatos} />}
+    {pestana === 'masiva' && <>
+      <div className="filtro-opciones carga-tipo" role="group" aria-label="Archivo mensual a cargar">
+        {[['ventas', 'Ventas'], ['bloqueos', 'Calles bloqueadas']].map(([clave, titulo]) =>
+          <button key={clave} type="button" aria-pressed={archivoMasivo === clave}
+            className={archivoMasivo === clave ? 'activo' : ''}
+            onClick={() => setArchivoMasivo(clave)}>{titulo}</button>)}
+      </div>
+      {archivoMasivo === 'ventas'
+        ? <PedidoCargaMasiva periodo={periodo} alActualizarDatos={alActualizarDatos} />
+        : <BloqueosCargaMasiva periodo={periodo} alActualizarDatos={alActualizarDatos} />}
+    </>}
 
     {pestana === 'registrados' && (enSeguimiento
       ? <PedidoSeguimiento pedido={enSeguimiento} planes={planes}

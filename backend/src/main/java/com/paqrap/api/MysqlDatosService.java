@@ -35,6 +35,12 @@ import java.util.Set;
 @Service
 @Profile("mysql")
 final class MysqlDatosService implements DatosFuente {
+    /**
+     * Los bloqueos subidos desde la pantalla ({@link BloqueosEnMysql}) no son parte de la base:
+     * {@link DatosConCargas} los pone en lugar de los oficiales del mes que reemplazan.
+     */
+    private static final String SIN_CARGAS = "f.nombre NOT LIKE '" + BloqueosEnMysql.PREFIJO + "%'";
+
     private final DataSource dataSource;
 
     MysqlDatosService(DataSource dataSource) { this.dataSource = dataSource; }
@@ -67,7 +73,8 @@ final class MysqlDatosService implements DatosFuente {
             if (pedidos == 0) throw new ApiException(HttpStatus.NOT_FOUND,
                     "PERIODO_NO_DISPONIBLE", "No hay pedidos en ese periodo.");
             int bloqueos = contar(conexion,
-                    "SELECT COUNT(*) FROM bloqueo WHERE inicio < ? AND fin > ?", hasta, desde);
+                    "SELECT COUNT(*) FROM bloqueo b JOIN archivo_fuente f ON f.id = b.archivo_id "
+                            + "WHERE " + SIN_CARGAS + " AND b.inicio < ? AND b.fin > ?", hasta, desde);
             int jornadas = contar(conexion,
                     "SELECT COUNT(DISTINCT fecha) FROM mantenimiento_programado "
                             + "WHERE fecha >= ? AND fecha < ?", desde, hasta);
@@ -186,7 +193,8 @@ final class MysqlDatosService implements DatosFuente {
         String consulta = "SELECT b.id, b.inicio, b.fin, u.x, u.y FROM bloqueo b "
                 + "JOIN bloqueo_vertice v ON v.bloqueo_id = b.id "
                 + "JOIN ubicacion u ON u.id = v.ubicacion_id "
-                + "WHERE b.inicio < ? AND b.fin > ? ORDER BY b.id, v.orden";
+                + "JOIN archivo_fuente f ON f.id = b.archivo_id "
+                + "WHERE " + SIN_CARGAS + " AND b.inicio < ? AND b.fin > ? ORDER BY b.id, v.orden";
         try (PreparedStatement sentencia = conexion.prepareStatement(consulta)) {
             sentencia.setTimestamp(1, Timestamp.valueOf(hasta));
             sentencia.setTimestamp(2, Timestamp.valueOf(desde));

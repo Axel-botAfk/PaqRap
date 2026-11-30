@@ -18,21 +18,26 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 
 /**
  * Fuente de datos que ven la API y las corridas: la base (archivos o MySQL) con los meses de
- * ventas cargados desde la pantalla. Un mes cargado reemplaza los pedidos de la base; los
- * bloqueos y el mantenimiento de ese mes siguen siendo los de la base, si existen.
+ * ventas y de bloqueos cargados desde la pantalla. Un mes de ventas cargado reemplaza los pedidos
+ * de la base; uno de bloqueos, los bloqueos de ese mes. El mantenimiento sigue siendo el de la
+ * base. Los bloqueos de un mes son los que empiezan en él, como en el archivo mensual.
  */
 final class DatosConCargas implements DatosFuente {
     private final DatosFuente base;
     private final CargasDePedidos cargas;
+    private final CargasDeBloqueos bloqueosCargados;
 
-    DatosConCargas(DatosFuente base, CargasDePedidos cargas) {
+    DatosConCargas(DatosFuente base, CargasDePedidos cargas, CargasDeBloqueos bloqueosCargados) {
         this.base = base;
         this.cargas = cargas;
+        this.bloqueosCargados = bloqueosCargados;
     }
 
     @Configuration
@@ -40,10 +45,11 @@ final class DatosConCargas implements DatosFuente {
         @Bean
         @Primary
         DatosFuente datosFuente(ObjectProvider<DatosService> archivos,
-                                ObjectProvider<MysqlDatosService> mysql, CargasDePedidos cargas) {
+                                ObjectProvider<MysqlDatosService> mysql, CargasDePedidos cargas,
+                                CargasDeBloqueos bloqueos) {
             MysqlDatosService deMysql = mysql.getIfAvailable();
             DatosFuente base = deMysql != null ? deMysql : archivos.getObject();
-            return new DatosConCargas(base, cargas);
+            return new DatosConCargas(base, cargas, bloqueos);
         }
     }
 
@@ -62,8 +68,14 @@ final class DatosConCargas implements DatosFuente {
     public PeriodoVista periodo(String aaaamm) {
         YearMonth mes = DatosService.parsearPeriodo(aaaamm);
         var carga = cargas.de(mes);
-        if (carga.isEmpty()) return base.periodo(aaaamm);
-        DatosEntrada entorno = base.entorno(mes);
+        var cargaBloqueos = bloqueosCargados.de(mes);
+        if (carga.isEmpty()) {
+            PeriodoVista vista = base.periodo(aaaamm);
+            return cargaBloqueos.isEmpty() ? vista : new PeriodoVista(vista.periodo(), vista.pedidos(),
+                    cargaBloqueos.get().bloqueos().size(), vista.jornadasMantenimiento(),
+                    vista.mantenimientoDisponible(), vista.primeraFechaPedido());
+        }
+        DatosEntrada entorno = entorno(mes);
         List<Pedido> pedidos = carga.get().pedidos();
         LocalDate primera = pedidos.stream().map(p -> p.getFechaRegistro().toLocalDate())
                 .min(LocalDate::compareTo).orElse(null);
@@ -75,17 +87,31 @@ final class DatosConCargas implements DatosFuente {
     @Override
     public MapaDatosVista mapa(String aaaamm) {
         YearMonth mes = DatosService.parsearPeriodo(aaaamm);
-        if (cargas.de(mes).isEmpty()) return base.mapa(aaaamm);
+        var cargaBloqueos = bloqueosCargados.de(mes);
+        if (cargas.de(mes).isEmpty()) {
+            MapaDatosVista vista = base.mapa(aaaamm);
+            return cargaBloqueos.isEmpty() ? vista : new MapaDatosVista(vista.almacenes(),
+                    cargaBloqueos.get().bloqueos().stream().map(Vistas::bloqueo).toList());
+        }
         return new MapaDatosVista(base.almacenes().stream().map(Vistas::almacen).toList(),
-                base.entorno(mes).bloqueos().stream().map(Vistas::bloqueo).toList());
+                entorno(mes).bloqueos().stream().map(Vistas::bloqueo).toList());
     }
 
     @Override
     public DatosEntrada cargar(LocalDateTime inicio, int dias) {
         List<YearMonth> meses = DatosReales.mesesQueCubren(inicio, dias);
-        if (meses.stream().noneMatch(mes -> cargas.de(mes).isPresent())) {
-            return base.cargar(inicio, dias);
+        Map<YearMonth, List<Bloqueo>> cargados = new HashMap<>();
+        for (YearMonth mes : meses) {
+            bloqueosCargados.de(mes).ifPresent(c -> cargados.put(mes, c.bloqueos()));
         }
+        DatosEntrada entrada = meses.stream().anyMatch(mes -> cargas.de(mes).isPresent())
+                ? conVentasCargadas(meses, inicio, dias) : base.cargar(inicio, dias);
+        if (cargados.isEmpty()) return entrada;
+        return new DatosEntrada(entrada.ventas(), reemplazar(entrada.bloqueos(), cargados),
+                entrada.mantenimiento());
+    }
+
+    private DatosEntrada conVentasCargadas(List<YearMonth> meses, LocalDateTime inicio, int dias) {
         List<Pedido> ventas = new ArrayList<>();
         List<Bloqueo> bloqueos = new ArrayList<>();
         PlanMantenimiento mantenimiento = PlanMantenimiento.vacio();
@@ -113,7 +139,25 @@ final class DatosConCargas implements DatosFuente {
         return new DatosEntrada(List.copyOf(ventas), List.copyOf(bloqueos), mantenimiento);
     }
 
-    @Override public DatosEntrada entorno(YearMonth mes) { return base.entorno(mes); }
+    @Override
+    public DatosEntrada entorno(YearMonth mes) {
+        DatosEntrada entorno = base.entorno(mes);
+        var carga = bloqueosCargados.de(mes);
+        if (carga.isEmpty()) return entorno;
+        return new DatosEntrada(entorno.ventas(),
+                reemplazar(entorno.bloqueos(), Map.of(mes, carga.get().bloqueos())),
+                entorno.mantenimiento());
+    }
+
+    /** Quita de la base los bloqueos que empiezan en un mes cargado y pone los de la carga. */
+    private static List<Bloqueo> reemplazar(List<Bloqueo> deLaBase, Map<YearMonth, List<Bloqueo>> cargados) {
+        List<Bloqueo> resultado = new ArrayList<>();
+        for (Bloqueo b : deLaBase) {
+            if (!cargados.containsKey(YearMonth.from(b.inicio()))) resultado.add(b);
+        }
+        cargados.values().forEach(resultado::addAll);
+        return List.copyOf(resultado);
+    }
 
     @Override public List<Almacen> almacenes() { return base.almacenes(); }
 

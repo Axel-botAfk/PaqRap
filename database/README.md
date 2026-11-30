@@ -75,11 +75,24 @@ Para el MySQL de Docker, [`start-local-backend-mysql.ps1`](../scripts/start-loca
 
 1. En MySQL Workbench, con una cuenta administradora local, ejecuta `paqrap_mysql.sql` sobre una base nueva. No lo ejecutes sobre una base con datos que quieras conservar: el archivo crea tablas sin `DROP`, pero no es una migración.
 2. Ejecuta por separado `seed_operacion_diaria.sql`, `seed_cinco_dias.sql` y `seed_colapso.sql` para agregar las tres demostraciones sintéticas. Son idempotentes para sus propios registros. La muestra de septiembre de 2026 del esquema sigue disponible.
-3. Crea un usuario **solo de lectura** para la aplicación desde Workbench. Sustituye la contraseña de ejemplo por una que elijas y no la copies al repositorio:
+3. Crea el usuario de la aplicación desde Workbench. Lee todo, pero solo puede escribir los bloqueos que se suben desde la pantalla «Carga masiva» (no crea ni altera tablas). Sustituye la contraseña de ejemplo por una que elijas y no la copies al repositorio:
 
 ```sql
 CREATE USER IF NOT EXISTS 'paqrap_app'@'127.0.0.1' IDENTIFIED BY '<elige-una-contraseña-local>';
 GRANT SELECT ON paqrap.* TO 'paqrap_app'@'127.0.0.1';
+GRANT INSERT ON paqrap.ubicacion TO 'paqrap_app'@'127.0.0.1';
+GRANT INSERT, DELETE ON paqrap.archivo_fuente TO 'paqrap_app'@'127.0.0.1';
+GRANT INSERT, DELETE ON paqrap.bloqueo TO 'paqrap_app'@'127.0.0.1';
+GRANT INSERT, DELETE ON paqrap.bloqueo_vertice TO 'paqrap_app'@'127.0.0.1';
+GRANT DELETE ON paqrap.ejecucion_archivo TO 'paqrap_app'@'127.0.0.1';
+```
+
+Si la base ya existía con el usuario de solo lectura, basta con ejecutar los `GRANT` que faltan. Los bloqueos cargados quedan en un `archivo_fuente` de tipo `BLOQUEOS` llamado `carga.bloqueos.aaaamm:<archivo>`; reemplazan a los oficiales de ese mes para las corridas, y quitar la carga los borra y devuelve el mes a sus datos originales, que nunca se tocan:
+
+```sql
+SELECT f.nombre, COUNT(b.id) bloqueos FROM archivo_fuente f
+LEFT JOIN bloqueo b ON b.archivo_id = f.id
+WHERE f.nombre LIKE 'carga.bloqueos.%' GROUP BY f.id;
 ```
 
 4. En una terminal PowerShell nueva, desde la raíz del repositorio, compila y crea `db.properties` a partir de la plantilla. Escribe la contraseña cuando PowerShell la pida; no la pongas en el historial:

@@ -37,13 +37,15 @@ class ApiController {
     private final EjecucionesService ejecuciones;
     private final FlotaService flota;
     private final CargasDePedidos cargas;
+    private final CargasDeBloqueos bloqueos;
 
     ApiController(DatosFuente datos, EjecucionesService ejecuciones, FlotaService flota,
-                  CargasDePedidos cargas) {
+                  CargasDePedidos cargas, CargasDeBloqueos bloqueos) {
         this.datos = datos;
         this.ejecuciones = ejecuciones;
         this.flota = flota;
         this.cargas = cargas;
+        this.bloqueos = bloqueos;
     }
 
     /** Carga masiva del archivo mensual de ventas: reemplaza los pedidos de ese mes. */
@@ -85,6 +87,46 @@ class ApiController {
                 registros.isEmpty() ? null : registros.get(0),
                 registros.isEmpty() ? null : registros.get(registros.size() - 1),
                 carga.cargadoEn(), carga.persistente(), null);
+    }
+
+    /** Carga masiva del archivo mensual de calles bloqueadas: reemplaza los bloqueos de ese mes. */
+    @GetMapping("/datos/bloqueos")
+    List<ApiModels.CargaBloqueosVista> cargasBloqueos() {
+        String destino = bloqueos.destino();
+        return bloqueos.todas().stream().map(c -> vista(c, destino, null)).toList();
+    }
+
+    @PostMapping(value = "/datos/bloqueos", consumes = "text/plain")
+    ResponseEntity<ApiModels.CargaBloqueosVista> cargarBloqueos(@RequestParam String periodo,
+            @RequestParam(required = false) String nombre, @RequestBody String contenido) {
+        var mes = DatosService.parsearPeriodo(periodo);
+        boolean habiaBloqueos;
+        try { habiaBloqueos = !datos.entorno(mes).bloqueos().isEmpty(); }
+        catch (ApiException e) { habiaBloqueos = false; }
+        var carga = bloqueos.guardar(mes, nombre, contenido);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(vista(carga, bloqueos.destino(), habiaBloqueos));
+    }
+
+    @DeleteMapping("/datos/bloqueos/{aaaamm}")
+    ResponseEntity<Void> eliminarBloqueos(@PathVariable String aaaamm) {
+        if (!bloqueos.eliminar(DatosService.parsearPeriodo(aaaamm))) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "CARGA_NO_ENCONTRADA",
+                    "No hay una carga de bloqueos para ese periodo.");
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    private static ApiModels.CargaBloqueosVista vista(CargasDeBloqueos.Carga carga, String destino,
+                                                      Boolean reemplazo) {
+        var inicios = carga.bloqueos().stream().map(b -> b.inicio()).min(java.util.Comparator.naturalOrder());
+        var fines = carga.bloqueos().stream().map(b -> b.fin()).max(java.util.Comparator.naturalOrder());
+        return new ApiModels.CargaBloqueosVista(DatosConCargas.aaaamm(carga.periodo()), carga.nombre(),
+                carga.leidas(), carga.bloqueos().size(), carga.errores().size(),
+                CargasDePedidos.primeros(carga.errores()).stream().map(e ->
+                        new ApiModels.LineaRechazadaVista(e.numero(), e.linea(), e.motivo())).toList(),
+                inicios.orElse(null), fines.orElse(null), carga.cargadoEn(), carga.persistente(),
+                carga.persistente() ? destino : "MEMORIA", reemplazo);
     }
 
     /** Mantenimiento de unidades de transporte; aplica a las corridas que se inicien después. */

@@ -1782,3 +1782,4 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .sheet-pedidos .card + .card, .sheet-pedidos .card + .flota-mensaje, .sheet-pedidos .flota-mensaje + .card { margin-top: 16px; }
 .carga-incorporar .flota-mensaje { margin: 0; }
 .carga-incorporar .btn { margin-top: 10px; }
+.carga-tipo { margin-bottom: 14px; }

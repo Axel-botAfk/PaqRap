@@ -17,8 +17,9 @@ class LimiteSolicitudFiltro extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        // La carga masiva de ventas es la única ruta que recibe un archivo mensual.
-        long limite = "/api/datos/ventas".equals(request.getRequestURI())
+        // Las cargas masivas de ventas y de bloqueos son las únicas rutas que reciben un archivo.
+        String ruta = request.getRequestURI();
+        long limite = "/api/datos/ventas".equals(ruta) || "/api/datos/bloqueos".equals(ruta)
                 ? CargasDePedidos.MAX_CARACTERES + 1024 : MAX_BYTES;
         if (request.getContentLengthLong() > limite) {
             response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);

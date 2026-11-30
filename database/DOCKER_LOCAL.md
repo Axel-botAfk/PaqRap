@@ -83,8 +83,10 @@ Verificación local realizada el 06/10/2026 con semilla de algoritmo `7`:
 operación diaria terminó con 40 pedidos, cinco días terminó con 75 y el caso
 de estrés (`TABU`, horizonte de 1 día) terminó en estado `COLAPSADA` con 35.
 
-Esta base es solo para desarrollo local. `paqrap_app` queda con permiso `SELECT`;
-los resultados de las corridas aún permanecen en memoria del backend y no se
+Esta base es solo para desarrollo local. `paqrap_app` queda con permiso `SELECT`
+y, para la carga masiva de bloqueos, `INSERT`/`DELETE` solo sobre las tablas de bloqueos
+(ver `docker/05-app-permisos.sql`). Los scripts de inicio solo corren con un volumen nuevo: en
+una base ya creada, ejecuta esos `GRANT` a mano. Los resultados de las corridas aún permanecen en memoria del backend y no se
 guardan en MySQL.
 
 ## Mapa de la beta

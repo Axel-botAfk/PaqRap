@@ -133,7 +133,8 @@ GUI React consume este contrato; el HTML v6 permanece como referencia visual.
   de API no devuelven trazas ni rutas del servidor.
 - El servidor ejecuta una simulacion por vez y admite dos en cola; las instantaneas
   expiran tras dos horas. El perfil MySQL usa consultas parametrizadas y un
-  usuario de solo lectura; no construye SQL con entrada HTTP concatenada.
+  usuario que solo puede escribir los bloqueos cargados desde la pantalla; no
+  construye SQL con entrada HTTP concatenada.
 - El despliegue publico requiere autenticacion/autorizacion o restriccion de
   acceso, ademas de limite por cliente. Actualmente quien conoce un UUID
   puede leer o cancelar su corrida; no usar este backend como servicio publico
@@ -159,3 +160,24 @@ base (archivos o MySQL) reemplaza los pedidos de los meses cargados y conserva s
 mantenimiento. No escribe en MySQL, así que el usuario de la aplicación sigue siendo de solo
 lectura. Si la carpeta no se puede escribir, la carga queda en memoria y la respuesta trae
 `persistente: false`.
+
+## Carga masiva de bloqueos
+
+`POST /api/datos/bloqueos?periodo=aaaamm&nombre=…` (cuerpo `text/plain`), `GET /api/datos/bloqueos`
+y `DELETE /api/datos/bloqueos/{aaaamm}`. `CargasDeBloqueos` valida cada línea con las reglas de
+`LectorBloqueos` y de `frontend/src/bloqueos.js` (formato, días del mes, horas, retícula, tramos
+horizontales o verticales y fin posterior al inicio), descarta las que fallan y las informa.
+
+Dónde se guarda lo decide `RepositorioBloqueos`:
+
+- Perfil `mysql` (`BloqueosEnMysql`): en una transacción, borra la carga anterior del mes y escribe
+  un `archivo_fuente` `BLOQUEOS` llamado `carga.bloqueos.aaaamm:<archivo>` (con su `sha256`), una
+  fila de `bloqueo` por línea y la poligonal en `bloqueo_vertice`, agregando las ubicaciones que
+  falten. `MysqlDatosService` no lee esos archivos como base. Requiere los `GRANT` de
+  `database/docker/05-app-permisos.sql`; sin ellos responde `503 BASE_SOLO_LECTURA` y no cambia nada.
+- Sin `mysql` (`BloqueosEnArchivos`): en `paqrap.upload-dir` como `bloqueos.aaaamm.txt`, o en
+  memoria si la carpeta no se puede escribir.
+
+`DatosConCargas` pone los bloqueos cargados en lugar de los de la base que empiezan en ese mes,
+para el periodo, el mapa y las corridas que se inicien después. Quitar la carga devuelve el mes a
+sus bloqueos originales.

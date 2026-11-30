@@ -70,7 +70,7 @@ class CargasDePedidosTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(reales));
         var base = new DatosService(reales.toString());
         var cargas = new CargasDePedidos("");
-        var datos = new DatosConCargas(base, cargas);
+        var datos = new DatosConCargas(base, cargas, new CargasDeBloqueos(new BloqueosEnArchivos("")));
         YearMonth sep = YearMonth.of(2026, 9);
         int bloqueosBase = base.periodo("202609").bloqueos();
         cargas.guardar(sep, "ventas.202609.txt", "01d08h00m:10,20,c1,5,36\n01d09h00m:11,21,c2,3,8\n");

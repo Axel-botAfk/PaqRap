@@ -249,4 +249,22 @@ public final class ApiModels {
                                List<Coordenada> nodos) { }
     public record MapaDatosVista(List<AlmacenVista> almacenes,
                                  List<BloqueoVista> bloqueos) { }
+
+    /** Archivo de ventas o de bloqueos guardado en la base y cuántos registros aportó. */
+    public record ArchivoBaseVista(long id, String tipo, String nombre, LocalDate periodoInicio,
+                                   LocalDate periodoFin, int registros, LocalDateTime primero,
+                                   LocalDateTime ultimo) { }
+    /** Estado de la base para la pantalla de carga; {@code disponible} es falso en modo archivos. */
+    public record EstadoBaseVista(boolean disponible, String fuente, int pedidos, int bloqueos,
+                                  int mantenimientos, int pedidosManuales, int mesesEnMemoria,
+                                  List<ArchivoBaseVista> archivos) { }
+    /** Resultado de guardar un archivo en la base; {@code reemplazo} indica que sustituyó a otro. */
+    public record CargaBaseVista(long archivoId, String tipo, String periodo, String nombre,
+                                 int leidas, int registros, int descartados,
+                                 List<LineaRechazadaVista> errores, LocalDateTime primero,
+                                 LocalDateTime ultimo, boolean reemplazo) { }
+    public record VaciarBaseRequest(String confirmacion, Boolean incluirMantenimiento) { }
+    /** Lo que se eliminó al vaciar: filas de la base y cargas que vivían fuera de ella. */
+    public record VaciadoBaseVista(int pedidos, int bloqueos, int mantenimientos, int archivos,
+                                   int mesesEnMemoria, int pedidosManuales) { }
 }

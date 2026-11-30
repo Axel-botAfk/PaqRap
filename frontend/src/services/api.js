@@ -70,6 +70,20 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: contenido
     }),
   quitarVentas: (periodo) => solicitud(`/api/datos/ventas/${encodeURIComponent(periodo)}`, { method: 'DELETE' }),
+  // Carga y borrado en la base de datos (solo con el perfil mysql del servidor).
+  baseEstado: () => solicitud('/api/base'),
+  baseCargarVentas: (periodo, nombre, contenido) => solicitud(
+    `/api/base/ventas?periodo=${encodeURIComponent(periodo)}&nombre=${encodeURIComponent(nombre || '')}`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: contenido
+    }),
+  baseCargarBloqueos: (periodo, nombre, contenido) => solicitud(
+    `/api/base/bloqueos?periodo=${encodeURIComponent(periodo)}&nombre=${encodeURIComponent(nombre || '')}`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: contenido
+    }),
+  baseEliminarArchivo: (id) => solicitud(`/api/base/archivos/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  baseVaciar: (confirmacion, incluirMantenimiento) => solicitud('/api/base/vaciar', {
+    method: 'POST', headers: JSON_CUERPO, body: JSON.stringify({ confirmacion, incluirMantenimiento })
+  }),
   flota: () => solicitud('/api/flota'),
   actualizarTipoFlota: (tipo, datos) => solicitud(`/api/flota/tipos/${encodeURIComponent(tipo)}`, {
     method: 'PUT', headers: JSON_CUERPO, body: JSON.stringify(datos)

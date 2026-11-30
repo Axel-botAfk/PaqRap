@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { fecha, numero } from '../formato.js';
 import PedidoNuevo from './PedidoNuevo.jsx';
-import PedidoCargaMasiva from './PedidoCargaMasiva.jsx';
+import CargaMasiva from './CargaMasiva.jsx';
 import PedidoSeguimiento from './PedidoSeguimiento.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import EnviosOriginales from './EnviosOriginales.jsx';
@@ -59,7 +59,7 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
 
     {pestana === 'nuevo' && <PedidoNuevo almacenes={mapaDatos?.almacenes || []}
       ejecucion={ejecucion} alActualizarDatos={actualizarDatos} />}
-    {pestana === 'masiva' && <PedidoCargaMasiva periodo={periodo} alActualizarDatos={actualizarDatos} />}
+    {pestana === 'masiva' && <CargaMasiva fuente={fuente} periodo={periodo} alActualizarDatos={actualizarDatos} />}
 
     {pestana === 'registrados' && (enSeguimiento
       ? <PedidoSeguimiento pedido={enSeguimiento} planes={planes}

@@ -50,7 +50,25 @@ Las ventas ya se cargan con `POST /api/datos/ventas?periodo=aaaamm&nombre=…` (
 con las mismas reglas que la pantalla, descarta las líneas con error y guarda el archivo en
 `PAQRAP_UPLOAD_DIR` (por defecto `cargas/` junto al proceso) con un nombre armado por él. Un mes
 cargado reemplaza los pedidos de la fuente base; bloqueos y mantenimiento no cambian. nginx
-admite 4 MB solo en esa ruta. Siguen pendientes los bloqueos. El texto original del pedido era:
+admite 4 MB solo en esa ruta.
+
+**Carga en la base de datos (perfil `mysql`)** — resuelta, incluidos los bloqueos:
+
+```
+GET    /api/base                              estado: conteos, archivos guardados y lo que vive fuera de la base
+POST   /api/base/ventas?periodo=aaaamm&nombre=…    (text/plain) guarda el mes en pedido; lo reemplaza si ya estaba
+POST   /api/base/bloqueos?periodo=aaaamm&nombre=…  (text/plain) guarda el mes en bloqueo y bloqueo_vertice
+DELETE /api/base/archivos/{id}                elimina un archivo y sus pedidos o bloqueos
+POST   /api/base/vaciar  {"confirmacion":"ELIMINAR","incluirMantenimiento":false}
+```
+
+Cada operación es una transacción: o queda completa o la base no cambia. Las ventas de un mes se
+guardan siempre como `ventas.AAAAMM.txt` y los bloqueos como `bloqueo.AAMM.txt`, de modo que volver
+a cargar un mes lo reemplaza y no lo duplica. Con el servidor en modo archivos, las rutas de
+escritura responden 409 `BASE_NO_ACTIVA`. «Vaciar» conserva esquema, flota, almacenes y tipos de
+vehículo, quita también los resultados de corridas que hubiera guardados, las cargas en memoria y
+los pedidos manuales, y solo toca el mantenimiento si se pide. Requiere
+`database/permisos_carga.sql`. El texto original del pedido era:
 
 La validación de formato va en el servidor, que es quien conoce `LectorVentas` y
 `LectorBloqueos`. El cliente solo comprueba el nombre antes de subir.

@@ -1899,3 +1899,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   .app.mapview:not(.vista-operacion) .mapa-reproductor .reproduccion-tiempos { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 40px; height: 40px; }
   .productos-celda b { font-size: 15px; }
 }
+
+/* Carga masiva: selector de tipo (ventas, bloqueos, eliminar) y zona de eliminación. */
+.carga-modos { margin-bottom: 14px; }
+.fila-confirma { white-space: nowrap; font-size: 12px; color: var(--text-secondary, #4a5568); }
+.casilla { display: flex; align-items: flex-start; gap: 6px; margin-top: 14px; font: 500 13px Archivo, sans-serif; color: var(--text-secondary, #4a5568); cursor: pointer; }
+.zona-peligro { border-color: var(--brand-red, #e3262a); }
+.zona-peligro > header h2 { color: var(--brand-red, #e3262a); }
+.btn-peligro { background: var(--brand-red, #e3262a); border-color: var(--brand-red, #e3262a); }
+.btn-peligro:disabled { opacity: .5; cursor: not-allowed; }

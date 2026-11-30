@@ -37,6 +37,11 @@ resultados **todavía no** se persisten.
 | `POST /api/datos/ventas?periodo=aaaamm&nombre=...` | Valida un TXT mensual y reemplaza sus ventas base para las siguientes corridas; conserva altas manuales, bloqueos y mantenimiento. |
 | `GET /api/datos/ventas` | Historial de cargas mensuales vigentes. |
 | `DELETE /api/datos/ventas/{aaaamm}` | Quita la carga mensual y vuelve a la fuente base; conserva las altas individuales. |
+| `GET /api/base` | Estado de la base: conteos, archivos guardados y lo que vive fuera de ella. Con modo archivos responde `disponible: false`. |
+| `POST /api/base/ventas?periodo=aaaamm&nombre=...` | Solo perfil `mysql`. Valida el TXT y guarda el mes en `pedido` (transacción); recargar el mes lo reemplaza. |
+| `POST /api/base/bloqueos?periodo=aaaamm&nombre=...` | Solo perfil `mysql`. Valida el TXT y guarda el mes en `bloqueo` y `bloqueo_vertice`. |
+| `DELETE /api/base/archivos/{id}` | Solo perfil `mysql`. Elimina un archivo guardado y sus pedidos o bloqueos. |
+| `POST /api/base/vaciar` | Solo perfil `mysql`. Cuerpo `{"confirmacion":"ELIMINAR","incluirMantenimiento":false}`; vacía pedidos, bloqueos y corridas guardadas, y quita cargas en memoria y pedidos manuales. Requiere `database/permisos_carga.sql`. |
 | `POST /api/ejecuciones` | Inicia una corrida; devuelve 202 e identificador. |
 | `GET /api/ejecuciones/{id}` | Estado e instantanea mas reciente. |
 | `GET /api/ejecuciones/{id}/fotogramas?desde=N` | Posiciones ejecutadas al cierre de cada salto, en páginas de hasta 100 fotogramas. |

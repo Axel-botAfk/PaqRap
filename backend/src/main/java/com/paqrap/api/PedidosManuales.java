@@ -76,6 +76,24 @@ final class PedidosManuales {
 
     synchronized List<Pedido> todos() { return List.copyOf(pedidos.values()); }
 
+    /** Quita todas las altas individuales (memoria y archivos); devuelve cuántas había. */
+    synchronized int vaciar() {
+        if (carpeta != null && Files.isDirectory(carpeta)) {
+            try (var archivos = Files.list(carpeta)) {
+                for (Path archivo : archivos.filter(p -> p.getFileName().toString()
+                        .matches("pedidos\\.\\d{6}\\.txt")).toList()) {
+                    Files.deleteIfExists(archivo);
+                }
+            } catch (java.io.IOException e) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PEDIDOS_NO_ELIMINADOS",
+                        "No se pudieron eliminar los pedidos manuales del servidor.");
+            }
+        }
+        int quitados = pedidos.size();
+        pedidos.clear();
+        return quitados;
+    }
+
     synchronized List<Pedido> delMes(YearMonth mes) {
         return pedidos.values().stream().filter(p -> YearMonth.from(p.getFechaRegistro()).equals(mes))
                 .sorted(Comparator.comparing(Pedido::getFechaRegistro).thenComparing(Pedido::getId)).toList();

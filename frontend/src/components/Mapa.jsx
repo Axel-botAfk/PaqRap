@@ -39,9 +39,9 @@ const TIPOS_CENITALES = new Set(['AUTO', 'MOTO', 'BICICLETA']);
  * del resalte y posición de la luz de carga y del triángulo de avería. Son relativas al centro del
  * ícono, que es donde gira; cambiar el lado no altera ni la posición ni la orientación.
  */
-// Una separación entre nodos son 10 unidades SVG: el vehículo cabe en una celda.
-const ICONO_CENITAL = { lado: 10, halo: 7, carga: { x: 3.4, y: -3.4 }, averia: { x: -3.4, y: -3.4 } };
-const ICONO_CIRCULAR = { lado: 10, halo: 7, carga: { x: 3.4, y: -3.4 }, averia: { x: -3.4, y: -3.4 } };
+// Tamaño intermedio: la silueta se reconoce en la ciudad completa sin superar dos celdas.
+const ICONO_CENITAL = { lado: 16, halo: 10, carga: { x: 5.5, y: -5.5 }, averia: { x: -5.5, y: -5.5 } };
+const ICONO_CIRCULAR = { lado: 16, halo: 10, carga: { x: 5.5, y: -5.5 }, averia: { x: -5.5, y: -5.5 } };
 /**
  * Bloqueos: nodos en coral intenso con contorno oscuro, visibles sobre la cuadrícula y las rutas.
  * El color coincide con la leyenda; la vigencia sigue dependiendo del reloj mostrado.
@@ -400,15 +400,13 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const y = yEnMapa;
   // Los marcadores logísticos crecen con el zoom sin llegar a tapar el mapa.
   const escala = 1 / vista.z;
-  // Con muchas paradas o unidades a la vez (25-30 rutas simultáneas) los marcadores se encogen un
-  // poco mientras se mira la ciudad entera; al acercarse recuperan su tamaño.
+  // Con muchas paradas se atenúan sus tamaños; las unidades mantienen una silueta legible.
   const marcadoresVisibles = puntos.length + adicionales.length;
   const densidadParadas = vista.z < 2 && marcadoresVisibles > 40 ? .72 : 1;
-  const densidadUnidades = vista.z < 2 && gruposVehiculos.length > 20 ? .82 : 1;
   const fijo = (px, py) => `translate(${x(px)},${y(py)}) scale(${escala * densidadParadas})`;
   const escalaIcono = Math.min(1.8, Math.sqrt(vista.z)) / vista.z;
   const icono = (px, py) => `translate(${x(px)},${y(py)}) scale(${escalaIcono})`;
-  const iconoUnidad = (px, py) => `translate(${x(px)},${y(py)}) scale(${escalaIcono * densidadUnidades})`;
+  const iconoUnidad = (px, py) => `translate(${x(px)},${y(py)}) scale(${escalaIcono})`;
 
   // Ficha al pasar el cursor: el <title> nativo tarda en salir y no admite varias líneas.
   function mostrarTip(evento, titulo, lineas, vehiculoId = null, almacenId = null) {
@@ -738,13 +736,13 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
               nodo.setAttribute('transform', `rotate(${angulosMostrados.current.get(grupo[0].id) ?? 0})`);
             } else iconosVehiculos.current.delete(grupo[0].id);
           }}>
-            <svg x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
+            <svg className="vehiculo-dibujo" x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
               {!TIPOS_CENITALES.has(grupo[0].tipo) && <circle cx="16" cy="16" r="15" fill="white" stroke="#c8dce0" strokeWidth="1.5" />}
               <DibujoVehiculo tipo={grupo[0].tipo} />
             </svg>
           </g>
           <circle className={`mapa-carga mapa-carga-${estadoDeGrupo(grupo)}`}
-            cx={medidas.carga.x} cy={medidas.carga.y} r="1.5" pointerEvents="none" />
+            cx={medidas.carga.x} cy={medidas.carga.y} r="2" pointerEvents="none" />
           {/* Avería por tipo (D10-D12): triángulo en el hombro izquierdo, para no confundirse con
               el semáforo de carga —que es un círculo, al otro lado— ni con el color de la ruta. */}
           {(() => {
@@ -878,7 +876,7 @@ function PastillaAparcadas({ grupo, activa, nivel, averia }) {
   return <g transform="translate(17, 9)">
     {activa && <rect className="unidad-halo" x="-4" y="-13" width={ancho + 8} height="26" rx="13" />}
     <rect className={`aparcadas-fondo mapa-carga-${nivel}`} x="0" y="-9" width={ancho} height="18" rx="9" />
-    <svg x="5" y="-5" width="10" height="10" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+    <svg x="3" y="-7" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       <DibujoVehiculo tipo={tipo} />
     </svg>
     <text className="aparcadas-cantidad" x={19} y="3.6">{texto}</text>

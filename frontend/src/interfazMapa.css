@@ -125,6 +125,7 @@
 .ui-encuadrada .mapa-tip-detalle { display: block; color: #d2d9e6; font-size: 9px; line-height: 1.4; }
 .ui-encuadrada .mapa-parada-orden circle { stroke-width: 1; }
 .ui-encuadrada .mapa-parada-orden .aro-final, .ui-encuadrada .mapa-parada-orden .aro-entregado { stroke-width: 1; }
+.ui-encuadrada .punto-bloqueo { background: #E34B32; border: 1px solid #9B291B; }
 .preferencias-titulo { margin: 0 0 10px; font-size: 12px; color: #334155; }
 .productos-envios { display: grid; gap: 8px; }
 .producto-envio { border: 1px solid #dce3ee; border-radius: 9px; background: #fff; padding: 9px; }

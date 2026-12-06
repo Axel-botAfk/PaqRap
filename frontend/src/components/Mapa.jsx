@@ -39,13 +39,14 @@ const TIPOS_CENITALES = new Set(['AUTO', 'MOTO', 'BICICLETA']);
  * del resalte y posición de la luz de carga y del triángulo de avería. Son relativas al centro del
  * ícono, que es donde gira; cambiar el lado no altera ni la posición ni la orientación.
  */
-const ICONO_CENITAL = { lado: 20, halo: 12, carga: { x: 7, y: -8 }, averia: { x: -7, y: -8 } };
-const ICONO_CIRCULAR = { lado: 20, halo: 12, carga: { x: 7, y: -8 }, averia: { x: -7, y: -8 } };
+// Una separación entre nodos son 10 unidades SVG: el vehículo cabe en una celda.
+const ICONO_CENITAL = { lado: 10, halo: 7, carga: { x: 3.4, y: -3.4 }, averia: { x: -3.4, y: -3.4 } };
+const ICONO_CIRCULAR = { lado: 10, halo: 7, carga: { x: 3.4, y: -3.4 }, averia: { x: -3.4, y: -3.4 } };
 /**
- * Bloqueos: puntos pequeños y de tono claro sobre cada nodo cerrado, para que se lean como una línea
- * punteada que contrasta con las vías sin ocultar la cuadrícula. El color coincide con la leyenda.
+ * Bloqueos: nodos en coral intenso con contorno oscuro, visibles sobre la cuadrícula y las rutas.
+ * El color coincide con la leyenda; la vigencia sigue dependiendo del reloj mostrado.
  */
-const BLOQUEO = { lado: 4, color: '#e8806f', opacidad: .75 };
+const BLOQUEO = { lado: 4.5, color: '#E34B32', contorno: '#9B291B', opacidad: 1 };
 /** Medidas del ícono de almacén (centrado en su nodo) y de su resalte; mismas reglas que ICONO_*. */
 // A escala inicial, dos celdas equivalen a 20 unidades del SVG.
 const ICONO_ALMACEN = { CENTRAL: { ancho: 18, alto: 20 }, INTERMEDIO: { ancho: 18, alto: 18 }, halo: 12 };
@@ -614,7 +615,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       <g clipPath={`url(#${ciudadClip})`}>
       {bloqueosActivos.flatMap((bloqueo, indice) => bloqueo.nodos.map((nodo, n) =>
         <rect key={`b${indice}-${n}`} x={x(nodo.x) - BLOQUEO.lado / 2} y={y(nodo.y) - BLOQUEO.lado / 2}
-          width={BLOQUEO.lado} height={BLOQUEO.lado} rx="1" fill={BLOQUEO.color} fillOpacity={BLOQUEO.opacidad}><title>{`Bloqueo activo hasta ${fecha(bloqueo.fin)}`}</title></rect>))}
+          width={BLOQUEO.lado} height={BLOQUEO.lado} rx=".8" fill={BLOQUEO.color}
+          stroke={BLOQUEO.contorno} strokeWidth=".65" fillOpacity={BLOQUEO.opacidad}><title>{`Bloqueo activo hasta ${fecha(bloqueo.fin)}`}</title></rect>))}
       {segmentosDibujados.map(({ ruta, camino, recorrido, terminada, clave, desfase }) => {
         const coordenadas = camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ');
         const resaltada = ruta.id === rutaSeleccionada || ruta.id === rutaEnFoco;
@@ -742,7 +744,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
             </svg>
           </g>
           <circle className={`mapa-carga mapa-carga-${estadoDeGrupo(grupo)}`}
-            cx={medidas.carga.x} cy={medidas.carga.y} r="2.5" pointerEvents="none" />
+            cx={medidas.carga.x} cy={medidas.carga.y} r="1.5" pointerEvents="none" />
           {/* Avería por tipo (D10-D12): triángulo en el hombro izquierdo, para no confundirse con
               el semáforo de carga —que es un círculo, al otro lado— ni con el color de la ruta. */}
           {(() => {
@@ -757,8 +759,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
             </g>;
           })()}
           {grupo.length > 1 && <>
-            <circle className="grupo-contador" cx="12" cy="11" r="8" />
-            <text x="12" y="14.5" textAnchor="middle">{grupo.length}</text>
+            <circle className="grupo-contador" cx="6" cy="5" r="4.5" />
+            <text x="6" y="7" textAnchor="middle" style={{ fontSize: 6 }}>{grupo.length}</text>
           </>}
         </>}
       </g>;
@@ -876,7 +878,7 @@ function PastillaAparcadas({ grupo, activa, nivel, averia }) {
   return <g transform="translate(17, 9)">
     {activa && <rect className="unidad-halo" x="-4" y="-13" width={ancho + 8} height="26" rx="13" />}
     <rect className={`aparcadas-fondo mapa-carga-${nivel}`} x="0" y="-9" width={ancho} height="18" rx="9" />
-    <svg x="3" y="-7" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+    <svg x="5" y="-5" width="10" height="10" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       <DibujoVehiculo tipo={tipo} />
     </svg>
     <text className="aparcadas-cantidad" x={19} y="3.6">{texto}</text>

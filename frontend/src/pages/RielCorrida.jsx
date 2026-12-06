@@ -4,7 +4,7 @@ import PanelUnidades from './PanelUnidades.jsx';
 import PanelUmbrales from './PanelUmbrales.jsx';
 import PanelAlmacenes from './PanelAlmacenes.jsx';
 import PanelRendimiento from './PanelRendimiento.jsx';
-import PanelProductos from './PanelProductos.jsx';
+import ProductosPopup from './ProductosPopup.jsx';
 import ControlesCorrida from '../components/ControlesCorrida.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import { controlesDeCorrida } from '../controlesCorrida.js';
@@ -31,6 +31,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   medicionInicio = null, indicadoresPedidos = [], pedidosDelInstante = [], alAbrirPedidos = () => {} }) {
   const activa = controlesDeCorrida(ejecucion?.estado).activa;
   const [corridaSeleccionada, setCorridaElegida] = useState('');
+  const [productosAbiertos, setProductosAbiertos] = useState(false);
   // Con una sola corrida ofrecida ya viene elegida: basta pulsar «Abrir».
   const corridaElegida = cfg.corridasActivas?.some(c => c.id === corridaSeleccionada) ? corridaSeleccionada
     : cfg.corridasActivas?.length === 1 ? cfg.corridasActivas[0].id : '';
@@ -133,12 +134,18 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
         alRestablecer={alRestablecerUmbrales} />
     </Acordeon>
 
+    <div className="productos-acceso">
+      <button type="button" className="btn btn-primary btn-block" aria-haspopup="dialog"
+        aria-expanded={productosAbiertos} onClick={() => setProductosAbiertos(true)}>
+        <IconoUI nombre="caja" size={17} />Lista de productos
+        <span>{ejecucion ? numero(pedidosDelInstante.length) : '—'}</span>
+      </button>
+    </div>
+    {productosAbiertos && <ProductosPopup indicadores={indicadoresPedidos} pedidos={pedidosDelInstante}
+      planes={planes} instante={ejecucion ? instante : null} alCerrar={() => setProductosAbiertos(false)}
+      alSeleccionarEnvio={alSeleccionarEnvio} alAbrirPedidos={alAbrirPedidos} />}
+
     {!soloConfiguracion && <>
-    <Acordeon titulo={<><IconoUI nombre="caja" size={17} />Productos y pedidos</>} abierto={false}
-      nota={pedidosDelInstante.length ? numero(pedidosDelInstante.length) : null}>
-      <PanelProductos indicadores={indicadoresPedidos} pedidos={pedidosDelInstante} planes={planes} instante={instante}
-        alSeleccionarEnvio={alSeleccionarEnvio} alAbrirPedidos={alAbrirPedidos} />
-    </Acordeon>
 
     <Acordeon titulo={<><IconoUI nombre="ruta" size={17}
       className="rutas-instante-icono" />Rutas del instante</>} nota={numero(rutas.length)}>

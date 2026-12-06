@@ -99,25 +99,25 @@
 
 /* El filtro se posiciona contra el botón de cabecera, fuera del recorte del mapa. */
 .filtros-mapa-popover { position: fixed; z-index: 70; box-sizing: border-box; overflow-y: auto;
-  border: 1px solid #c7d2fe; border-radius: 12px; background: #fff; color: #243652;
+  border: 1px solid var(--border); border-radius: 12px; background: #fff; color: #243652;
   box-shadow: 0 8px 26px #172b4926; padding: 12px; font: 12px Archivo, sans-serif; }
 .filtros-mapa-popover header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .filtros-mapa-popover header button { border: 0; background: transparent; color: #475569; font-size: 20px; width: 28px; height: 28px; }
 .filtros-categorias { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px 0; }
 .filtros-categorias button { display: flex; align-items: center; justify-content: center; gap: 3px;
   border: 0; border-radius: 7px; padding: 8px 3px; background: #f1f5f9; color: #475569; font: 600 11px Archivo, sans-serif; }
-.filtros-categorias button[aria-selected=true] { background: #e0e7ff; color: #3730a3; }
-.filtros-categorias i { width: 4px; height: 4px; border-radius: 50%; background: #4f46e5; }
+.filtros-categorias button[aria-selected=true] { background: var(--red-soft); color: var(--action-red); }
+.filtros-categorias i { width: 4px; height: 4px; border-radius: 50%; background: var(--action-red); }
 .filtros-opciones { display: flex; align-content: flex-start; flex-wrap: wrap; gap: 6px; min-height: 66px; padding: 8px 0; }
 .filtros-opciones button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #d4deee;
   border-radius: 20px; padding: 7px 11px; background: #fff; color: #334155; font: 500 11px Archivo, sans-serif; }
-.filtros-opciones button[aria-pressed=true] { border-color: #4f46e5; background: #4f46e5; color: #fff; }
+.filtros-opciones button[aria-pressed=true] { border-color: var(--action-red); background: var(--action-red); color: #fff; }
 .filtros-mapa-popover footer { display: flex; gap: 10px; align-items: center; justify-content: space-between;
   border-top: 1px solid #e2e8f0; padding-top: 9px; font-size: 10px; color: #64748b; }
-.filtros-mapa-popover footer button { border: 0; padding: 5px; background: transparent; color: #4338ca; font: 600 11px Archivo, sans-serif; }
+.filtros-mapa-popover footer button { border: 0; padding: 5px; background: transparent; color: var(--action-red); font: 600 11px Archivo, sans-serif; }
 .filtros-mapa-popover footer button:disabled { color: #94a3b8; }
-.filtros-mapa-popover button:focus-visible { outline: 2px solid #4338ca; outline-offset: 2px; }
-.ui-encuadrada.mapview .barra-mapa-boton.activo { background: #4f46e5; border-color: #4f46e5; color: white; }
+.filtros-mapa-popover button:focus-visible { outline: 2px solid var(--brand-red); outline-offset: 2px; }
+.ui-encuadrada.mapview .barra-mapa-boton.activo { background: var(--action-red); border-color: var(--action-red); color: white; }
 .ui-encuadrada .mapa-tip-vehiculo, .ui-encuadrada .mapa-tip-almacen { width: min(230px, calc(100% - 16px)); padding: 8px 10px; border-radius: 8px; }
 .ui-encuadrada .mapa-tip-cabecera strong { font-size: 11px; }
 .ui-encuadrada .mapa-tip-cabecera { padding-bottom: 6px; }
@@ -188,4 +188,44 @@
   .ui-encuadrada.mapview .top-controles { flex-basis: 100%; }
   .ui-encuadrada.mapview .top-estado { order: 3; flex-basis: 100%; margin: 0; }
   .estado-resumen { flex: 1; justify-content: center; padding: 5px; }
+}
+
+/* Acciones del visualizador: la misma paleta roja del resto de PaqRap. */
+.ui-encuadrada.mapview .barra-mapa-boton[title="Filtrar el mapa"] {
+  background: var(--action-red); border-color: var(--action-red); color: #fff;
+}
+.ui-encuadrada.mapview .barra-mapa-boton[title="Filtrar el mapa"]:hover {
+  background: var(--red-d); border-color: var(--red-d);
+}
+.productos-acceso { padding: 12px 15px; border-bottom: 1px solid var(--border); }
+.productos-acceso .btn { display: flex; align-items: center; gap: 8px; min-height: 40px;
+  background: var(--action-red); border-color: var(--action-red); color: #fff; text-transform: none; letter-spacing: 0; }
+.productos-acceso .btn > span { margin-left: auto; border-radius: 6px; padding: 2px 6px; background: #fff2; }
+.productos-popup { width: min(850px, calc(100vw - 32px)); max-height: calc(100dvh - 40px);
+  padding: 0; border: 1px solid var(--border); border-radius: 14px; background: #fff;
+  color: var(--text-primary); box-shadow: 0 20px 60px #071b5640; box-sizing: border-box; overflow: hidden; }
+.productos-popup[open] { display: flex; flex-direction: column; }
+.productos-popup::backdrop { background: #071b5670; }
+.productos-popup-cabecera { display: flex; flex: none; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--border); }
+.productos-popup-cabecera h2 { margin: 0; font-size: 18px; color: var(--navy); }
+.productos-popup-cabecera p { margin: 6px 0 0; font-size: 11px; color: var(--blue-secondary); }
+.productos-popup-cabecera button { flex: none; }
+.productos-popup-cuerpo { overflow-y: auto; overscroll-behavior: contain; padding: 20px 22px; min-height: 0; }
+.productos-popup .productos-rejilla { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.productos-popup .productos-celda { padding: 10px; }
+.productos-popup .productos-etiqueta { white-space: normal; }
+.productos-popup .productos-etiqueta svg { color: var(--brand-red); }
+.productos-popup .panel-productos-contenido > .field { width: 100%; }
+.productos-popup .producto-envio summary { font-size: 13px; }
+.productos-popup .producto-fraccion { font-size: 12px; }
+.productos-popup .producto-fraccion dl > div { grid-template-columns: 135px minmax(0, 1fr); }
+.productos-popup .producto-fraccion dt, .productos-popup .producto-fraccion dd { font-size: 11px; }
+.productos-popup :focus-visible { outline: 2px solid var(--action-red); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .productos-popup { width: calc(100vw - 16px); max-height: calc(100dvh - 20px); border-radius: 10px; }
+  .productos-popup-cabecera, .productos-popup-cuerpo { padding: 14px; }
+  .productos-popup-cabecera h2 { font-size: 15px; }
+  .productos-popup .productos-rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .productos-popup .producto-fraccion dl > div { grid-template-columns: 100px minmax(0, 1fr); }
 }

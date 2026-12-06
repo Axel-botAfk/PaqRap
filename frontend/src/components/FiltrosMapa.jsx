@@ -67,5 +67,5 @@ export default function FiltrosMapa({ botonRef, grupos, resumen, alLimpiar, hayF
         {o.clase && <i className={`filtro-luz ${o.clase}`} aria-hidden="true" />}{o.texto}</button>)}
     </div>
     <footer><span>{resumen}</span><button type="button" disabled={!hayFiltro} onClick={alLimpiar}>Limpiar</button></footer>
-  </section>, document.body);
+  </section>, botonRef.current?.closest('.app') || document.body);
 }

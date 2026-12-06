@@ -11,6 +11,7 @@ import { esFinal } from '../services/api.js';
 import { fecha, fechaReloj, numero, duracion, colorDeRuta, textoRitmo, estadoVehiculo } from '../formato.js';
 import DibujoVehiculo, { IconoLeyenda } from './DibujoVehiculo.jsx';
 import FondoUrbano from './FondoUrbano.jsx';
+import FiltrosMapa from './FiltrosMapa.jsx';
 import IconoUI from './IconoUI.jsx';
 import PanelFlotante from './PanelFlotante.jsx';
 import { estadoDeStock, ETIQUETAS_STOCK, NIVELES_STOCK } from '../stock.js';
@@ -38,15 +39,16 @@ const TIPOS_CENITALES = new Set(['AUTO', 'MOTO', 'BICICLETA']);
  * del resalte y posición de la luz de carga y del triángulo de avería. Son relativas al centro del
  * ícono, que es donde gira; cambiar el lado no altera ni la posición ni la orientación.
  */
-const ICONO_CENITAL = { lado: 30, halo: 17, carga: { x: 8, y: -12 }, averia: { x: -8, y: -12 } };
-const ICONO_CIRCULAR = { lado: 26, halo: 18, carga: { x: 9, y: -9 }, averia: { x: -10, y: -10 } };
+const ICONO_CENITAL = { lado: 20, halo: 12, carga: { x: 7, y: -8 }, averia: { x: -7, y: -8 } };
+const ICONO_CIRCULAR = { lado: 20, halo: 12, carga: { x: 7, y: -8 }, averia: { x: -7, y: -8 } };
 /**
  * Bloqueos: puntos pequeños y de tono claro sobre cada nodo cerrado, para que se lean como una línea
  * punteada que contrasta con las vías sin ocultar la cuadrícula. El color coincide con la leyenda.
  */
 const BLOQUEO = { lado: 4, color: '#e8806f', opacidad: .75 };
 /** Medidas del ícono de almacén (centrado en su nodo) y de su resalte; mismas reglas que ICONO_*. */
-const ICONO_ALMACEN = { CENTRAL: { ancho: 30, alto: 33 }, INTERMEDIO: { ancho: 26, alto: 26 }, halo: 17 };
+// A escala inicial, dos celdas equivalen a 20 unidades del SVG.
+const ICONO_ALMACEN = { CENTRAL: { ancho: 18, alto: 20 }, INTERMEDIO: { ancho: 18, alto: 18 }, halo: 12 };
 /** Posición con la que se dibuja la unidad: deslizante en vivo, el nodo publicado en los demás casos. */
 const posicionDibujada = vehiculo => vehiculo.ubicacionVisual || vehiculo.ubicacion;
 const medidasDeIcono = tipo => TIPOS_CENITALES.has(tipo) ? ICONO_CENITAL : ICONO_CIRCULAR;
@@ -80,7 +82,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const [tamanoLienzo, setTamanoLienzo] = useState({ ancho: 0, alto: 0 });
   const [arrastrando, setArrastrando] = useState(false);
   const [filtros, setFiltros] = useState(false);
-  const [lugarFiltros, setLugarFiltros] = useState(null);
   const botonFiltros = useRef(null);
   const [flota, setFlota] = useState('');
   const [estadoPedido, setEstadoPedido] = useState('');
@@ -118,18 +119,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     return () => { observador?.disconnect(); window.removeEventListener('resize', medir); };
   }, []);
 
-  // El panel de filtros cuelga del botón de la cabecera, sin salirse del mapa.
-  function alternarFiltros() {
-    if (!filtros) {
-      const boton = botonFiltros.current?.getBoundingClientRect();
-      const lienzo = lienzoRef.current?.getBoundingClientRect();
-      setLugarFiltros(boton && lienzo ? {
-        left: limitar(boton.left - lienzo.left, 8, Math.max(8, lienzo.width - 286)),
-        top: Math.max(8, boton.bottom - lienzo.top + 6), right: 'auto'
-      } : null);
-    }
-    setFiltros(!filtros);
-  }
+  const alternarFiltros = () => setFiltros(v => !v);
 
   const marco = encuadre(vista);
   // Conversión de unidades de la retícula a píxeles para los trazos del mapa encuadrado.
@@ -428,11 +418,10 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     if (vehiculoId || almacenId) {
       const claseTip = almacenId ? 'mapa-tip-almacen' : 'mapa-tip-vehiculo';
       const tipMedida = tipRef.current?.classList.contains(claseTip) ? tipRef.current : null;
-      const anchoInicial = almacenId ? (window.innerWidth <= 600 ? 300 : 330)
-        : (window.innerWidth <= 600 ? 280 : 300);
+      const anchoInicial = almacenId ? 220 : 230;
       const ancho = Math.min(tipMedida?.offsetWidth || anchoInicial,
         Math.max(0, caja.width - 16));
-      const alto = tipMedida?.offsetHeight || (almacenId ? 120 : 140);
+      const alto = tipMedida?.offsetHeight || (almacenId ? 90 : 105);
       const aLaIzquierda = xPuntero + ancho + 22 > caja.width;
       const x = aLaIzquierda ? xPuntero - ancho - 14 : xPuntero + 14;
       const y = limitar(yPuntero - 18, 8, Math.max(8, caja.height - alto - 8));
@@ -649,12 +638,12 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         style={{ '--ruta-color': colorDeRuta(ruta) }}
         onMouseEnter={() => setRutaEnFoco(ruta.id)} onMouseLeave={() => setRutaEnFoco(null)}>
         <title>{`${ruta.vehiculoId} · parada ${orden} de ${ruta.paradas.length} · pedido ${parada.id} · ${ETIQUETA_ESTADO[estado]}${ultima ? ' · última parada' : ''}`}</title>
-        {ultima && <circle className="aro-final" r="13" />}
-        {estado === 'ENTREGADO' && <circle className="aro-entregado" r="12.5" />}
-        <circle r="9" /><text textAnchor="middle" y="4">{orden}</text>
+        {ultima && <circle className="aro-final" r="5.8" />}
+        {estado === 'ENTREGADO' && <circle className="aro-entregado" r="5.3" />}
+        <circle r="4.2" /><text textAnchor="middle" y="2.2" style={{ fontSize: 6 }}>{orden}</text>
       </g>)}
       {sinAsignar.map((pedido, indice) => <circle key={`n${indice}`} className="mapa-sin-asignar"
-        cx={x(pedido.destino?.x)} cy={y(pedido.destino?.y)} r={5 * escala} strokeWidth={1.5 * escala}>
+        cx={x(pedido.destino?.x)} cy={y(pedido.destino?.y)} r={3 * escala} strokeWidth={1.5 * escala}>
         <title>{`${pedido.id} · sin asignar`}</title>
       </circle>)}
       {adicionales.map(pedido => <g key={`activo-${pedido.id}`}
@@ -664,8 +653,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           [`${pedido.cantidad} productos · ${pedido.situacion}`, `Unidad ${pedido.vehiculo || 'sin asignar'}`])}
         onPointerLeave={ocultarTip}>
         <title>{`${pedido.id} · ${pedido.situacion} · ${pedido.vehiculo || 'sin asignar'}`}</title>
-        <circle r="9" fill="#ffffff" stroke="#087f8c" strokeWidth="2" />
-        <text y="4" textAnchor="middle" fontSize="10" fill="#07515d">P</text>
+        <circle r="4.2" fill="#ffffff" stroke="#475569" strokeWidth="1" />
+        <text y="2.2" textAnchor="middle" fontSize="6" fill="#475569">P</text>
       </g>)}
       {[...coincidentes.entries()].filter(([, grupo]) => grupo.size > 1).map(([clave, grupo]) => {
         const pedidos = [...grupo.values()];
@@ -675,8 +664,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           onPointerEnter={e => mostrarTip(e, `${pedidos.length} pedidos en el mismo destino`,
             pedidos.map(p => `${p.id} · ${p.cantidad} productos`))}
           onPointerLeave={ocultarTip}>
-          <circle cx="13" cy="-12" r="8" fill="#073b4c" stroke="white" strokeWidth="1.5" />
-          <text x="13" y="-9" textAnchor="middle" fill="white" fontSize="9">{pedidos.length}</text>
+          <circle cx="7" cy="-7" r="4.5" fill="#073b4c" stroke="white" strokeWidth="1.5" />
+          <text x="7" y="-5" textAnchor="middle" fill="white" fontSize="6">{pedidos.length}</text>
         </g>;
       })}
       {almacenesVisibles.map(almacen => {
@@ -707,8 +696,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       {salidas.map(punto => <g key={`salida-${punto.x}-${punto.y}`} className="mapa-salida"
         transform={fijo(punto.x, punto.y)}>
         <title>{`Salida de ruta desde el nodo (${punto.x}, ${punto.y})`}</title>
-        <path d="M0 -10 V-25" /><circle cx="0" cy="-29" r="10" />
-        <text x="0" y="-25" textAnchor="middle">S</text>
+        <path d="M0 -7 V-15" /><circle cx="0" cy="-19" r="5" />
+        <text x="0" y="-17" textAnchor="middle" style={{ fontSize: 6 }}>S</text>
       </g>)}
       {gruposVehiculos.map(grupo => {
         const elegible = grupo.length === 1 && !!alSeleccionarUnidad;
@@ -753,7 +742,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
             </svg>
           </g>
           <circle className={`mapa-carga mapa-carga-${estadoDeGrupo(grupo)}`}
-            cx={medidas.carga.x} cy={medidas.carga.y} r="4.5" pointerEvents="none" />
+            cx={medidas.carga.x} cy={medidas.carga.y} r="2.5" pointerEvents="none" />
           {/* Avería por tipo (D10-D12): triángulo en el hombro izquierdo, para no confundirse con
               el semáforo de carga —que es un círculo, al otro lado— ni con el color de la ruta. */}
           {(() => {
@@ -779,38 +768,21 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
 
     {ranuraControles ? createPortal(controles, ranuraControles) : controles}
 
-    {filtros && <div className="mapa-filtros" style={lugarFiltros || undefined}>
-      <div><span className="filtro-titulo"><IconoUI nombre="camion" size={19} className="filtro-encabezado-icono" />Flota</span><div className="filtro-opciones">
-        <button type="button" className={flota === '' ? 'activo' : ''} onClick={() => setFlota('')}>Todas</button>
-        {TIPOS_FLOTA.map(([valor, texto]) => <button key={valor} type="button"
-          className={flota === valor ? 'activo' : ''} onClick={() => setFlota(valor)}>{texto}</button>)}
-      </div></div>
-      <div><span className="filtro-titulo"><IconoUI nombre="pedidos" size={19} className="filtro-encabezado-icono" />Pedidos</span><div className="filtro-opciones">
-        <button type="button" className={estadoPedido === '' ? 'activo' : ''} onClick={() => setEstadoPedido('')}>Todos</button>
-        {ESTADOS_PEDIDO.map(([valor, texto]) => <button key={valor} type="button"
-          className={estadoPedido === valor ? 'activo' : ''} onClick={() => setEstadoPedido(valor)}>{texto}</button>)}
-      </div></div>
-      <div><span className="filtro-titulo"><IconoUI nombre="camion" size={19} className="filtro-encabezado-icono" />Carga de la unidad</span><div className="filtro-opciones">
-        <button type="button" className={nivelCarga === '' ? 'activo' : ''} onClick={() => setNivelCarga('')}>Todas</button>
-        {NIVELES_CARGA.map(([valor, texto]) => <button key={valor} type="button"
-          className={nivelCarga === valor ? 'activo' : ''} onClick={() => setNivelCarga(valor)}
-          title={ETIQUETAS_CARGA[valor]}>
-          <i className={`filtro-luz mapa-carga-${valor}`} aria-hidden="true" />{texto}</button>)}
-      </div></div>
-      <div><span className="filtro-titulo"><IconoUI nombre="caja" size={19} className="filtro-encabezado-icono" />Stock del almacén</span><div className="filtro-opciones">
-        <button type="button" className={nivelStock === '' ? 'activo' : ''} onClick={() => setNivelStock('')}>Todos</button>
-        {NIVELES_STOCK.map(([valor, texto]) => <button key={valor} type="button"
-          className={nivelStock === valor ? 'activo' : ''} onClick={() => setNivelStock(valor)}
-          title={ETIQUETAS_STOCK[valor]}>
-          <i className={`filtro-luz mapa-stock-${valor}`} aria-hidden="true" />{texto}</button>)}
-      </div></div>
-      <div className="filtro-pie">
-        <span>{numero(vehiculos.length)} unidad(es) · {numero(almacenesVisibles.length)} almacén(es) · {numero(puntos.length + adicionales.length + sinAsignar.length)} pedido(s) a la vista</span>
-        <button type="button" disabled={!hayFiltro} onClick={() => {
-          setFlota(''); setEstadoPedido(''); setNivelCarga(''); setNivelStock('');
-        }}>Limpiar filtros</button>
-      </div>
-    </div>}
+    {filtros && <FiltrosMapa botonRef={botonFiltros} alCerrar={() => setFiltros(false)}
+      hayFiltro={hayFiltro} alLimpiar={() => { setFlota(''); setEstadoPedido(''); setNivelCarga(''); setNivelStock(''); }}
+      resumen={`${numero(vehiculos.length)} unidades · ${numero(almacenesVisibles.length)} almacenes · ${numero(puntos.length + adicionales.length + sinAsignar.length)} destinos`}
+      grupos={[
+        { etiqueta: 'Flota', valor: flota, alCambiar: setFlota,
+          opciones: [{ valor: '', texto: 'Todas' }, ...TIPOS_FLOTA.map(([valor, texto]) => ({ valor, texto }))] },
+        { etiqueta: 'Pedidos', valor: estadoPedido, alCambiar: setEstadoPedido,
+          opciones: [{ valor: '', texto: 'Todos' }, ...ESTADOS_PEDIDO.map(([valor, texto]) => ({ valor, texto }))] },
+        { etiqueta: 'Carga', valor: nivelCarga, alCambiar: setNivelCarga,
+          opciones: [{ valor: '', texto: 'Todas' }, ...NIVELES_CARGA.map(([valor, texto]) =>
+            ({ valor, texto, ayuda: ETIQUETAS_CARGA[valor], clase: `mapa-carga-${valor}` }))] },
+        { etiqueta: 'Stock', valor: nivelStock, alCambiar: setNivelStock,
+          opciones: [{ valor: '', texto: 'Todos' }, ...NIVELES_STOCK.map(([valor, texto]) =>
+            ({ valor, texto, ayuda: ETIQUETAS_STOCK[valor], clase: `mapa-stock-${valor}` }))] }
+      ]} />}
 
     {mostrarIndicadores && <>
       {/* Plegada por omisión: con 25 o 30 rutas simultáneas la leyenda tapa una franja del mapa. */}
@@ -856,11 +828,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
             <i aria-hidden="true" />{fichaVehiculo.estado}
           </span>
         </div>
-        <div className="mapa-tip-filas">
-          <div className="mapa-tip-fila"><IconoUI nombre="caja" size={17} /><span>Carga actual</span><strong>{fichaVehiculo.carga}</strong></div>
-          <div className="mapa-tip-fila"><IconoUI nombre="pedidos" size={17} /><span>Estado de carga</span><strong>{fichaVehiculo.estadoCarga}</strong></div>
-          <div className="mapa-tip-fila"><span className="mapa-tip-calendario"><IconoUI nombre="calendario" size={17} /><IconoUI nombre="reloj" size={9} /></span><span>Última publicación</span><strong>{fichaVehiculo.publicacion}</strong></div>
-        </div>
+        <div className="mapa-tip-carga-compacta"><span>Carga</span><b>{fichaVehiculo.carga}</b></div>
+        <small className="mapa-tip-detalle">{fichaVehiculo.estadoCarga} · {fichaVehiculo.publicacion}</small>
       </> : fichaAlmacen ? <>
         <div className="mapa-tip-cabecera">
           <div><strong>{fichaAlmacen.titulo}</strong><span className="mapa-tip-nodo">{fichaAlmacen.nodo}</span></div>

@@ -19,21 +19,16 @@ export default function DibujoVehiculo({ tipo }) {
         <path d="M10 27.4 12 28l-.2 1.5-1.7-.6Zm12 0-2 .6.2 1.5 1.7-.6Z" fill="#C4B5FD" />
       </g>;
     case 'MOTO':
-      return <g strokeLinecap="round" strokeLinejoin="round">
-        <rect x="14.2" y="1.7" width="3.6" height="7.4" rx="1.8" fill="#212121" stroke="#607D8B" strokeWidth=".6" />
-        <rect x="14.1" y="25.2" width="3.8" height="5.3" rx="1.9" fill="#212121" stroke="#607D8B" strokeWidth=".6" />
-        <path d="M13.4 6.1q2.6-1.7 5.2 0l1.4 4.3-.8 6.2-1.2 8.7q-2 1.9-4 0l-1.2-8.7-.8-6.2Z"
-          fill="#7C3AED" stroke="#4C1D95" strokeWidth="1" />
-        <path d="M13.3 7.3q2.7-1.1 5.4 0l.6 2.7q-3.3 1.3-6.6 0Z" fill="#4C1D95" />
-        <path d="M11.6 11.6 9.1 12.4M20.4 11.6l2.5.8M10.4 12.1l1.5 2M21.6 12.1l-1.5 2"
-          fill="none" stroke="#212121" strokeWidth="1.2" />
-        <path d="M7.8 11.6q1.2-.7 2.5.2l.5 1.1-2.7.5q-1.2-.2-.3-1.8Zm16.4 0q-1.2-.7-2.5.2l-.5 1.1 2.7.5q1.2-.2.3-1.8Z"
-          fill="#7C3AED" stroke="#4C1D95" strokeWidth=".6" />
-        <path d="M12.9 13.8q3.1-2.2 6.2 0l.6 4.2q-3.7 1.6-7.4 0Z" fill="#7C3AED" stroke="#4C1D95" strokeWidth=".7" />
-        <path d="M13.7 18.9q2.3-.8 4.6 0l.7 5.1q-3 1.7-6 0Z" fill="#212121" stroke="#607D8B" strokeWidth=".7" />
-        <path d="M13.8 26.1q2.2 1 4.4 0" fill="none" stroke="#4C1D95" strokeWidth="1" />
-        <path d="M14.6 7.3h2.8l.5 1.6q-1.9.7-3.8 0Z" fill="#EAF5FF" stroke="#607D8B" strokeWidth=".45" />
-        <path d="M13.8 27.2h4.4" fill="none" stroke="#7C3AED" strokeWidth="1.1" />
+      return <g transform="rotate(-90 16 16)" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="6.5" cy="24" r="5" fill="#fff" stroke="#26354F" strokeWidth="2" />
+        <circle cx="25.5" cy="24" r="5" fill="#fff" stroke="#26354F" strokeWidth="2" />
+        <path d="m6.5 24 7-11 7 11H6.5M25.5 24 20 9l1-2h4" fill="none" stroke="#26354F" strokeWidth="1.5" />
+        <path d="m4 14 7-1 4 4-5 3H4Z" fill="#7C3AED" stroke="#4C1D95" strokeWidth="1" />
+        <path d="M12 12q4-4 8 1l1 5-7-1Z" fill="#7C3AED" stroke="#4C1D95" strokeWidth="1" />
+        <path d="M5 12h8" stroke="#26354F" strokeWidth="3" />
+        <rect x="12" y="18" width="7" height="5" rx="1" fill="#64748B" stroke="#26354F" strokeWidth="1" />
+        <path d="M17 25h6" stroke="#26354F" strokeWidth="2" />
+        <circle cx="21.5" cy="11.5" r="1.5" fill="#E0E7FF" stroke="#4C1D95" />
       </g>;
     case 'BICICLETA':
       // Perfil con dos ruedas y cuadro abierto; el frente apunta arriba como los otros iconos.

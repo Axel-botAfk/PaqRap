@@ -1,4 +1,5 @@
 import { aMs } from './reloj.js';
+import { descartarPadresSustituidos } from './fracciones.js';
 
 /** Asignaciones por fracción. Un hito solo es real cuando el reloj visible lo alcanza. */
 export function enviosEn(planes, instante) {
@@ -8,6 +9,9 @@ export function enviosEn(planes, instante) {
   const entregados = new Map();
   for (const plan of [...(planes || [])].filter(p => aMs(p.reloj) <= t)
     .sort((a, b) => aMs(a.reloj) - aMs(b.reloj) || a.indice - b.indice)) {
+    descartarPadresSustituidos(filas,
+      [...(plan.rutas || []).flatMap(r => r.paradas || []), ...(plan.noAsignados || [])]
+        .filter(p => !p.fechaRegistro || aMs(p.fechaRegistro) <= t), new Set(entregados.keys()));
     for (const ruta of plan.rutas || []) {
       const pasos = (plan.trayectos || []).filter(v => v.vehiculoId === ruta.vehiculoId)
         .flatMap(v => v.pasos || []).sort((a, b) => aMs(a.instante) - aMs(b.instante));

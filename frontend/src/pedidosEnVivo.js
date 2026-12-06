@@ -1,3 +1,5 @@
+import { descartarPadresSustituidos } from './fracciones.js';
+
 /** Pedidos conocidos hasta T, conservados por fracción y sin anticipar planes futuros. */
 export function pedidosEnInstante(planes, instanteMs, aMs, estados = new Map()) {
   if (!Number.isFinite(instanteMs)) return [];
@@ -5,6 +7,10 @@ export function pedidosEnInstante(planes, instanteMs, aMs, estados = new Map()) 
   const ordenados = (planes || []).filter(p => aMs(p.reloj) <= instanteMs)
     .slice().sort((a, b) => aMs(a.reloj) - aMs(b.reloj) || a.indice - b.indice);
   for (const plan of ordenados) {
+    const publicados = [...(plan.rutas || []).flatMap(r => r.paradas || []), ...(plan.noAsignados || [])]
+      .filter(p => !p.fechaRegistro || aMs(p.fechaRegistro) <= instanteMs);
+    descartarPadresSustituidos(pedidos, publicados,
+      new Set([...estados].filter(([, estado]) => estado === 'ENTREGADO').map(([id]) => id)));
     for (const ruta of plan.rutas || []) {
       for (const pedido of ruta.paradas || []) {
         if (pedido.fechaRegistro && aMs(pedido.fechaRegistro) > instanteMs) continue;

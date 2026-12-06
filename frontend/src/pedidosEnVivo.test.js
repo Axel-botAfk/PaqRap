@@ -50,3 +50,26 @@ test('los hitos de un plan futuro no anticipan una entrega', () => {
   ] }] }];
   assert.equal(estadosDePedido(planes, aMs(hora(10)), aMs).has('p1'), false);
 });
+
+
+test('al fraccionar un pedido no suma también su versión anterior completa', () => {
+  const original = { ...p('P'), idOriginal: 'P', cantidad: 10 };
+  const a = { ...original, id: 'Pa', cantidad: 6 }, b = { ...original, id: 'Pb', cantidad: 4 };
+  const planes = [
+    { reloj: hora(0), rutas: [ruta('r1', 'TA01', [original])] },
+    { reloj: hora(10), rutas: [ruta('r2', 'TA02', [a]), ruta('r3', 'TM01', [b])] }
+  ];
+  const antes = pedidosEnInstante(planes, aMs(hora(5)), aMs);
+  assert.deepEqual(antes.map(p => p.id), ['P']);
+  const despues = pedidosEnInstante(planes, aMs(hora(12)), aMs);
+  assert.deepEqual(despues.map(p => p.id).sort(), ['Pa', 'Pb']);
+  assert.equal(despues.reduce((n, p) => n + p.cantidad, 0), 10);
+});
+
+test('no elimina una cantidad con ID original que el mismo plan todavía publica', () => {
+  const original = { ...p('P'), idOriginal: 'P', cantidad: 6 };
+  const fraccion = { ...original, id: 'Pa', cantidad: 4 };
+  const planes = [{ reloj: hora(0), rutas: [ruta('r1', 'TA01', [original])] },
+    { reloj: hora(10), rutas: [ruta('r2', 'TA02', [fraccion])], noAsignados: [original] }];
+  assert.equal(pedidosEnInstante(planes, aMs(hora(12)), aMs).length, 2);
+});

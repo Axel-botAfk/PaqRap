@@ -112,3 +112,14 @@ test('al avanzar y retroceder el historial se resalta solo el plan vigente', () 
   assert.deepEqual(rutasDeEnvioEnMapa(enviosEn([primero, segundo], hora('09')),
     seleccion, ruta1).rutas, ['R1']);
 });
+
+
+test('el detalle original reemplaza el pedido completo por sus fracciones sin duplicar productos', () => {
+  const original = plan('R0', 'V0', pedido('P', 10), '12');
+  const dividido = { reloj: hora('09'), indice: 1,
+    rutas: [...plan('R1', 'V1', pedido('Pa', 6), '11').rutas,
+      ...plan('R2', 'V2', pedido('Pb', 4), '11').rutas], trayectos: [] };
+  const filas = enviosEn([original, dividido], hora('10'));
+  assert.deepEqual(filas.map(f => f.id).sort(), ['Pa', 'Pb']);
+  assert.equal(agruparOriginales(filas)[0].productos, 10);
+});

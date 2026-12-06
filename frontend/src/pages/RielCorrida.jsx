@@ -45,7 +45,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   // Costo y distancia del plan vigente. El backend ya los publica por ruta (`RutaVista`); el
   // resumen con el costo total solo llega al terminar la corrida, y esto se ve mientras corre.
   // Antes de iniciar una simulación solo se piden fecha y hora: nada de pedidos ni de flota.
-  const soloConfiguracion = !ejecucion && escenario !== 'OPERACION_DIARIA';
+  const soloConfiguracion = !ejecucion;
   const totalRutas = rutas.reduce((acumulado, ruta) => ({
     km: acumulado.km + (ruta.distanciaKm || 0),
     costo: acumulado.costo + (ruta.costo || 0)
@@ -126,10 +126,17 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
       </form>
     </Acordeon>
 
+    <Acordeon titulo="Preferencias de visualización" abierto={false}>
+      <h4 className="preferencias-titulo">Umbrales del semáforo</h4>
+      <p className="nota">Se guardan en este navegador y se aplican al mapa y a los paneles de los tres escenarios.</p>
+      <PanelUmbrales umbrales={umbrales} alGuardar={alGuardarUmbrales}
+        alRestablecer={alRestablecerUmbrales} />
+    </Acordeon>
+
     {!soloConfiguracion && <>
     <Acordeon titulo={<><IconoUI nombre="caja" size={17} />Productos y pedidos</>} abierto={false}
       nota={pedidosDelInstante.length ? numero(pedidosDelInstante.length) : null}>
-      <PanelProductos indicadores={indicadoresPedidos} pedidos={pedidosDelInstante}
+      <PanelProductos indicadores={indicadoresPedidos} pedidos={pedidosDelInstante} planes={planes} instante={instante}
         alSeleccionarEnvio={alSeleccionarEnvio} alAbrirPedidos={alAbrirPedidos} />
     </Acordeon>
 
@@ -211,14 +218,6 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
         <div><dt>Replanificaciones por averías</dt><dd>{numero(ejecucion.colapso.replanificaciones)}</dd></div>
       </dl>
     </Acordeon>}
-
-    <Acordeon titulo={<><svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true" focusable="false">
-      <circle cx="5" cy="8" r="4" fill="#E60023" /><circle cx="15" cy="8" r="4" fill="#F5A400" />
-      <circle cx="25" cy="8" r="4" fill="#13A538" />
-    </svg>Umbrales del semáforo</>} abierto={false}>
-      <PanelUmbrales umbrales={umbrales} alGuardar={alGuardarUmbrales}
-        alRestablecer={alRestablecerUmbrales} />
-    </Acordeon>
 
     <Acordeon titulo="Rendimiento del planificador" abierto={false}>
       <PanelRendimiento key={ejecucion?.id || 'sin-corrida'} id={ejecucion?.id}

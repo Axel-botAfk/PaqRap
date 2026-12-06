@@ -4,6 +4,7 @@ import PanelUnidades from './PanelUnidades.jsx';
 import PanelUmbrales from './PanelUmbrales.jsx';
 import PanelAlmacenes from './PanelAlmacenes.jsx';
 import PanelRendimiento from './PanelRendimiento.jsx';
+import PanelProductos from './PanelProductos.jsx';
 import ControlesCorrida from '../components/ControlesCorrida.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import { controlesDeCorrida } from '../controlesCorrida.js';
@@ -27,7 +28,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   almacenSeleccionado = null, alSeleccionarAlmacen = () => {}, trayectos = null,
   umbrales = UMBRALES_POR_OMISION, alGuardarUmbrales = () => {}, planes = [],
   alRestablecerUmbrales = () => {}, estadosPedido = null, alVerReporte = () => {},
-  medicionInicio = null }) {
+  medicionInicio = null, indicadoresPedidos = [], pedidosDelInstante = [], alAbrirPedidos = () => {} }) {
   const activa = controlesDeCorrida(ejecucion?.estado).activa;
   const [corridaSeleccionada, setCorridaElegida] = useState('');
   // Con una sola corrida ofrecida ya viene elegida: basta pulsar «Abrir».
@@ -126,6 +127,12 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
     </Acordeon>
 
     {!soloConfiguracion && <>
+    <Acordeon titulo={<><IconoUI nombre="caja" size={17} />Productos y pedidos</>} abierto={false}
+      nota={pedidosDelInstante.length ? numero(pedidosDelInstante.length) : null}>
+      <PanelProductos indicadores={indicadoresPedidos} pedidos={pedidosDelInstante}
+        alSeleccionarEnvio={alSeleccionarEnvio} alAbrirPedidos={alAbrirPedidos} />
+    </Acordeon>
+
     <Acordeon titulo={<><IconoUI nombre="ruta" size={17}
       className="rutas-instante-icono" />Rutas del instante</>} nota={numero(rutas.length)}>
       {calculandoRutas ? <p className="vacio" role="status">Calculando rutas…</p>

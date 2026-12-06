@@ -8,7 +8,7 @@ import { aMs } from '../reloj.js';
 import { bloqueosEn } from '../bloqueos.js';
 import { ocupacionDeAlmacen, COLORES_OCUPACION, ETIQUETAS_OCUPACION, NIVELES_OCUPACION } from '../ocupacion.js';
 import { esFinal } from '../services/api.js';
-import { fecha, numero, duracion, colorDeRuta, textoRitmo, estadoVehiculo } from '../formato.js';
+import { fecha, fechaReloj, numero, duracion, colorDeRuta, textoRitmo, estadoVehiculo } from '../formato.js';
 import DibujoVehiculo, { IconoLeyenda } from './DibujoVehiculo.jsx';
 import FondoUrbano from './FondoUrbano.jsx';
 import IconoUI from './IconoUI.jsx';
@@ -18,7 +18,7 @@ import { estadoDeCarga as nivelDeCarga, estadoDeGrupo as nivelDeGrupo, etiquetas
   NIVELES_CARGA } from '../carga.js';
 import { UMBRALES_POR_OMISION } from '../umbrales.js';
 import { averiasEn, averiaDeGrupo, ETIQUETAS_AVERIA } from '../averias.js';
-import { ocupacionDeFlota, ocupacionDeAlmacenes } from '../indicadores.js';
+import { encuadreCiudad as encuadre, VISTA_CIUDAD } from '../vistaMapa.js';
 
 const LISTA_VACIA = [];
 
@@ -28,7 +28,7 @@ const LIENZO_ALTO = ALTO * 10;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 8;
 const DURACION_ZOOM_MS = 250;
-const VISTA_INICIAL = { cx: LIENZO_ANCHO / 2, cy: LIENZO_ALTO / 2, z: 1 };
+const VISTA_INICIAL = VISTA_CIUDAD;
 
 const TIPOS_FLOTA = [['AUTO', 'Auto'], ['MOTO', 'Moto'], ['BICICLETA', 'Bicicleta'], ['CAMION', 'Camión']];
 const TIPOS_CON_GIRO = new Set(['AUTO', 'MOTO', 'BICICLETA']);
@@ -55,37 +55,6 @@ const ESTADOS_PEDIDO = [['PLANIFICADO', 'Planificados'], ['EN_RUTA', 'En ruta'],
 
 const limitar = (valor, minimo, maximo) => Math.max(minimo, Math.min(maximo, valor));
 
-/** Encuadre centrado en (cx, cy) con el zoom z, siempre dentro de la retícula. */
-function encuadre({ cx, cy, z }) {
-  const ancho = LIENZO_ANCHO / z;
-  const alto = LIENZO_ALTO / z;
-  const centroX = limitar(cx, ancho / 2, LIENZO_ANCHO - ancho / 2);
-  const centroY = limitar(cy, alto / 2, LIENZO_ALTO - alto / 2);
-  return { ancho, alto, cx: centroX, cy: centroY,
-    x: centroX - ancho / 2, y: centroY - alto / 2 };
-}
-
-function IndicadoresMapa({ flotaGlobal, almacenesGlobal, etiquetasCarga }) {
-  return <>
-    <div className="mapa-indicador">
-      <span className="mapa-indicador-titulo">Flota</span>
-      <b>{flotaGlobal.porcentaje === null ? '—' : `${flotaGlobal.porcentaje} %`}</b>
-      <span className={`mapa-indicador-luz mapa-carga-${flotaGlobal.estado}`}
-        title={etiquetasCarga[flotaGlobal.estado]} />
-      <small>{flotaGlobal.porcentaje === null ? 'Sin datos del instante'
-        : `${numero(flotaGlobal.carga)} / ${numero(flotaGlobal.capacidad)} en ${numero(flotaGlobal.unidades)} unidad(es)`}</small>
-    </div>
-    <div className="mapa-indicador">
-      <span className="mapa-indicador-titulo">Almacenes</span>
-      <b>{almacenesGlobal.porcentaje === null ? '—' : `${almacenesGlobal.porcentaje} %`}</b>
-      <span className={`mapa-indicador-luz mapa-stock-${almacenesGlobal.estado}`}
-        title={ETIQUETAS_STOCK[almacenesGlobal.estado]} />
-      <small>{almacenesGlobal.porcentaje === null ? 'Sin corte de inventario'
-        : `${numero(almacenesGlobal.carga)} / ${numero(almacenesGlobal.capacidad)} disponibles${almacenesGlobal.ilimitados ? ' · central ilimitado' : ''}`}</small>
-    </div>
-  </>;
-}
-
 export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSeleccionada,
   rutasEnvioSeleccionadas = LISTA_VACIA, mapaDatos,
   inventario, instante, fotogramas, indiceFotograma, alCambiarFotograma, reproduciendo,
@@ -93,11 +62,11 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   enVivo = false, trayectosEnVivo = null,
   trayectosDelInstante = null,
   alVolverEnVivo = null, noAsignadosDelInstante = null, estadosPedido = null,
-  modoOperacion = false, transcurridoMs = null, stockDelInstante = false,
+  modoOperacion = false, transcurridoMs = null, ahoraReal = null, stockDelInstante = false,
   pedidosDelInstante = [], averias = LISTA_VACIA,
   unidadSeleccionada = null, alSeleccionarUnidad = null,
   almacenSeleccionado = null, alSeleccionarAlmacen = null,
-  umbrales = UMBRALES_POR_OMISION, indicadoresPedidos = LISTA_VACIA, mostrarIndicadores = true,
+  umbrales = UMBRALES_POR_OMISION, mostrarIndicadores = true,
   ranuraControles = null }) {
   // Los cortes del semáforo salen de la configuración del sistema (B06).
   const estadoDeCarga = vehiculo => nivelDeCarga(vehiculo, umbrales.carga);
@@ -119,6 +88,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const [nivelStock, setNivelStock] = useState('');
   const [reproductorAbierto, setReproductorAbierto] = useState(false);
   const reproductorId = useId();
+  const ciudadClip = `ciudad-${useId().replaceAll(':', '')}`;
   const svgRef = useRef(null);
   const lienzoRef = useRef(null);
   const tipRef = useRef(null);
@@ -162,11 +132,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   }
 
   const marco = encuadre(vista);
-  // Extender solo la retícula decorativa hasta los bordes sin estirar sus cuadrados.
+  // Conversión de unidades de la retícula a píxeles para los trazos del mapa encuadrado.
   const escalaFondo = tamanoLienzo.ancho && tamanoLienzo.alto
     ? Math.min(tamanoLienzo.ancho / marco.ancho, tamanoLienzo.alto / marco.alto) : 1;
-  const anchoFondo = tamanoLienzo.ancho ? tamanoLienzo.ancho / escalaFondo : marco.ancho;
-  const altoFondo = tamanoLienzo.alto ? tamanoLienzo.alto / escalaFondo : marco.alto;
 
   // Píxeles de pantalla por unidad del lienzo. Con preserveAspectRatio por omisión el
   // contenido se centra y sobra margen en el lado largo, así que manda el lado que ajusta.
@@ -357,18 +325,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
 
   // Averías del instante mostrado: el tipo lo da el registro y la permanencia, el caso.
   const averiasVigentes = useMemo(() => averiasEn(averias, instante), [averias, instante]);
-  const inicialPorAlmacen = useMemo(() => new Map(almacenes
-    .filter(a => a.stockInicial > 0).map(a => [a.id, a.stockInicial])), [mapaDatos]);
-  const flotaGlobal = ocupacionDeFlota(vehiculosTodos, umbrales.carga);
-  // Con una corrida en marcha y sin corte publicado para el instante no se estima la ocupación:
-  // el stock inicial declararía almacenes llenos que nadie ha medido. El caso sin corrida sí lo
-  // usa, igual que los marcadores del mapa, porque ahí el inicial es el dato del caso.
-  const almacenesGlobal = ocupacionDeAlmacenes(
-    stockDelInstante ? inventario?.almacenes
-      : ejecucion ? null : almacenes.map(almacen => ({
-        id: almacen.id, disponible: almacen.stockInicial, ilimitado: almacen.tipo === 'CENTRAL' })),
-    inicialPorAlmacen, umbrales.stock);
-
   const finalizada = ejecucion && esFinal(ejecucion.estado);
   const hayReproduccion = fotogramas.length > 0 || enVivo;
   const contadorOperacion = `Reproducción ${fotogramas.length ? (enVivo ? fotogramas.length : indiceFotograma + 1) : 0}/${fotogramas.length}`;
@@ -579,8 +535,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const almacenTip = tip?.almacenId ? almacenes.find(a => a.id === tip.almacenId) : null;
   const fichaAlmacen = almacenTip ? fichaDeAlmacen(almacenTip) : null;
 
-  // En el teléfono los indicadores empiezan plegados: abiertos taparían medio mapa.
-  const pantallaAngosta = typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches;
+  // El historial se puede plegar sin ocultar las duraciones de la corrida.
   const posicionDeslizador = enVivo ? Math.max(0, fotogramas.length - 1) : indiceFotograma;
   const contadorSimulacion = enVivo
     ? `${ejecucion?.estado === 'PAUSADA' ? 'En pausa' : 'En vivo'} · ${ejecucion?.ritmo?.ventana ?? 0}/${ejecucion?.ritmo?.ventanas ?? '—'}`
@@ -590,8 +545,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     : `${contadorSimulacion}${finalizada && reproduciendo ? ' · cálculo terminado' : ''}`;
   // El momento simulado ya está en la cabecera (SIM): aquí solo quedan las duraciones.
   const reproductor = <div id={reproductorId}
-    className={`mapa-reproductor ${reproductorAbierto ? '' : 'mapa-reproductor-cerrado'}`}
-    aria-hidden={!reproductorAbierto} inert={!reproductorAbierto}>
+    className="mapa-reproductor" hidden={!reproductorAbierto}>
     <div className="reproduccion-controles">
       {enVivo
         ? <button type="button" className="reproduccion-principal" disabled={fotogramas.length < 2}
@@ -614,21 +568,10 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         onClick={() => alCambiarFotograma(indiceFotograma + 1)}>›</button>
       {!enVivo && alVolverEnVivo && <button type="button" className="reproduccion-vivo" onClick={alVolverEnVivo}>En vivo</button>}
     </div>
-    <div className="reproduccion-tiempos">
-      {!modoOperacion && <div className="reproduccion-tiempo reproduccion-simulado"
-        title="Tiempo simulado desde el inicio de la corrida hasta el instante mostrado">
-        <IconoUI nombre="reloj" size={22} />
-        <span><small>SIM transcurrido</small><b>{hayReproduccion ? duracion(aMs(instante) - aMs(ejecucion?.inicio)) : '—'}</b></span>
-      </div>}
-      <div className="reproduccion-tiempo reproduccion-real" title="Tiempo real desde que se inició la corrida">
-        <IconoUI nombre="reloj" size={22} />
-        <span><small>REAL transcurrido</small><b>{hayReproduccion ? duracion(transcurridoMs) : '—'}</b></span>
-      </div>
       <label className="reproduccion-velocidad">Velocidad <select value={pasoMs} disabled={!velocidadHabilitada}
         onChange={evento => alCambiarPaso(Number(evento.target.value))}>
         <option value="800">Lenta</option><option value="300">Normal</option><option value="200">Rápida</option>
       </select></label>
-    </div>
   </div>;
 
   // Controles del mapa: viven en la cabecera para que el lienzo quede libre.
@@ -661,17 +604,25 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     </button>}
   </div>;
 
-  return <div className="mapa-lienzo" ref={lienzoRef}>
-    <svg className="mapa-fondo-urbano"
-      viewBox={`${marco.cx - anchoFondo / 2} ${marco.cy - altoFondo / 2} ${anchoFondo} ${altoFondo}`}
-      aria-hidden="true" focusable="false" pointerEvents="none">
-      <FondoUrbano />
-    </svg>
+  return <div className="mapa-lienzo">
+    <div className="mapa-relojes" role="group" aria-label="Relojes de la operación">
+      <time className="reloj-compacto" dateTime={ahoraReal ? new Date(ahoraReal).toISOString() : undefined}>
+        <span>REAL</span><b>{ahoraReal ? fechaReloj(new Date(ahoraReal)) : '—'}</b>
+      </time>
+      <time className="reloj-compacto reloj-simulado" dateTime={ejecucion ? instante || undefined : undefined}>
+        <span>SIM</span><b>{ejecucion && instante ? fechaReloj(instante) : '—'}</b>
+      </time>
+      <span className="mapa-dimensiones">70 × 50 km · retícula de 1 km</span>
+    </div>
+    <div className="mapa-ventana" ref={lienzoRef}>
     <svg ref={svgRef} className={`mapa ${arrastrando ? 'mapa-arrastrando' : ''}`}
       viewBox={`${marco.x} ${marco.y} ${marco.ancho} ${marco.alto}`}
       role="img" aria-label="Mapa de rutas, pedidos y vehículos sobre la retícula de la ciudad"
       onPointerDown={empezarArrastre} onPointerMove={mover}
       onPointerUp={soltar} onPointerCancel={soltar}>
+      <defs><clipPath id={ciudadClip}><rect x="-16" y="-16" width={LIENZO_ANCHO + 32} height={LIENZO_ALTO + 32} /></clipPath></defs>
+      <FondoUrbano />
+      <g clipPath={`url(#${ciudadClip})`}>
       {bloqueosActivos.flatMap((bloqueo, indice) => bloqueo.nodos.map((nodo, n) =>
         <rect key={`b${indice}-${n}`} x={x(nodo.x) - BLOQUEO.lado / 2} y={y(nodo.y) - BLOQUEO.lado / 2}
           width={BLOQUEO.lado} height={BLOQUEO.lado} rx="1" fill={BLOQUEO.color} fillOpacity={BLOQUEO.opacidad}><title>{`Bloqueo activo hasta ${fecha(bloqueo.fin)}`}</title></rect>))}
@@ -823,6 +774,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         </>}
       </g>;
       })}
+      </g>
     </svg>
 
     {ranuraControles ? createPortal(controles, ranuraControles) : controles}
@@ -861,25 +813,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     </div>}
 
     {mostrarIndicadores && <>
-      {indicadoresPedidos.length > 0 && <PanelFlotante id="productos" className="panel-productos"
-        abiertoInicial={!pantallaAngosta}
-        titulo="Productos" icono={<IconoUI nombre="caja" size={15} />}
-        resumen={`${numero(indicadoresPedidos[0].productos)} entregados`}>
-        <div className="productos-rejilla">
-          {indicadoresPedidos.map(dato => <div key={dato.clave} className="productos-celda"
-            data-alerta={dato.alerta ? '' : undefined} title={dato.titulo}>
-            <span className="productos-etiqueta"><IconoUI nombre={dato.icono} size={13} />{dato.etiqueta}</span>
-            <b>{numero(dato.productos)}</b>
-            <small>{numero(dato.pedidos)} pedido(s)</small>
-          </div>)}
-        </div>
-      </PanelFlotante>}
-      <PanelFlotante id="estado" className="panel-estado" titulo="Estado" abiertoInicial={!pantallaAngosta}
-        icono={<IconoUI nombre="metricas" size={15} />}
-        resumen={`Flota ${flotaGlobal.porcentaje ?? '—'} % · Alm. ${almacenesGlobal.porcentaje ?? '—'} %`}>
-        <div className="mapa-estado-datos"><IndicadoresMapa flotaGlobal={flotaGlobal}
-          almacenesGlobal={almacenesGlobal} etiquetasCarga={ETIQUETAS_CARGA} /></div>
-      </PanelFlotante>
       {/* Plegada por omisión: con 25 o 30 rutas simultáneas la leyenda tapa una franja del mapa. */}
       <PanelFlotante id="leyenda" className="panel-leyenda" titulo="Leyenda" abiertoInicial={false}>
         <div className="leyenda">
@@ -908,7 +841,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       </PanelFlotante>
     </>}
 
-    {mostrarIndicadores && <div className="mapa-abajo">{reproductor}</div>}
 
     {calculandoRutas && <div className="mapa-cartel mapa-calculando" role="status" aria-live="polite">
       <span className="indicador-calculo" aria-hidden="true" />
@@ -949,6 +881,16 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
 
     {vacio && <div className="mapa-cartel"><b>Sin operación cargada</b>
       <span>Elige un periodo en el panel de la derecha e inicia una corrida para ver el mapa.</span></div>}
+    </div>
+    {reproductor}
+    <footer className="mapa-transcurrido" aria-label="Tiempo transcurrido de la corrida">
+      <div><span>Tiempo simulado transcurrido</span><b>{ejecucion && instante
+        ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</b></div>
+      <div><span>Tiempo real transcurrido</span><b>{ejecucion ? duracion(transcurridoMs) : '—'}</b></div>
+      <button type="button" className="historial-alternar" aria-expanded={reproductorAbierto}
+        aria-controls={reproductorId} onClick={() => setReproductorAbierto(v => !v)} disabled={!mostrarIndicadores}>
+        {reproductorAbierto ? 'Ocultar historial' : 'Historial y reproducción'}</button>
+    </footer>
   </div>;
 }
 

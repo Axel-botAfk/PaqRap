@@ -121,11 +121,13 @@ export const motivoPedido = motivo => ({
 
 /** Un color estable por unidad, para distinguir las rutas simultáneas en el mapa. */
 export function colorDeRuta(ruta) {
-  const clave = ruta.vehiculoId || ruta.id;
+  const clave = ruta.vehiculoId || ruta.id || '';
   const numeroVehiculo = Number(clave.match(/\d+$/)?.[0]);
   const familia = [...clave.replace(/\d+$/, '')]
     .reduce((total, letra) => total * 31 + letra.charCodeAt(0), 0);
   const codigo = Number.isFinite(numeroVehiculo) && numeroVehiculo > 0
     ? numeroVehiculo + familia * 37 : familia;
-  return `hsl(${Math.round((codigo * 137.508) % 360)} 64% 39%)`;
+  // Azules y violetas; los tonos de semáforo quedan reservados a carga/stock.
+  const tono = 205 + Math.round((codigo * 137.508) % 80);
+  return `hsl(${tono} 58% 43%)`;
 }

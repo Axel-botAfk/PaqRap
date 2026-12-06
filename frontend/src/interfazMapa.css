@@ -1,0 +1,147 @@
+/* Mapa encuadrado y panel contiguo. Esta capa sustituye la disposición flotante anterior. */
+.app.mapview.ui-encuadrada { --toph: 68px; }
+.ui-encuadrada.mapview .top { height: var(--toph); gap: 12px; flex-wrap: nowrap; padding: 0 16px; }
+.ui-encuadrada.mapview .top::after { display: none; }
+.ui-encuadrada.mapview .top h1 { min-width: 0; flex: 0 1 auto; padding-left: 0; }
+.ui-encuadrada.mapview .top-controles { order: 0; }
+.ui-encuadrada.mapview .estado-ejecucion { margin-left: 0; }
+.top-estado { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.estado-resumen { display: grid; grid-template-columns: 8px auto auto; align-items: center; gap: 7px;
+  padding: 8px 10px; border: 1px solid #dce3ee; border-radius: 10px; background: #f8fafc; font-size: 11px; }
+.estado-resumen > .mapa-indicador-luz { position: static; width: 8px; height: 8px; margin: 0; }
+.estado-resumen > span:not(.mapa-indicador-luz) { color: #52627b; }
+.estado-resumen b { color: #182944; font-variant-numeric: tabular-nums; }
+
+.espacio-simulacion { position: absolute; top: calc(var(--toph) + 12px); right: 12px; bottom: 12px; left: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; min-height: 0; }
+.ui-encuadrada.mapview:not(.con-riel) .espacio-simulacion { grid-template-columns: minmax(0, 1fr) 44px; }
+.ui-encuadrada.mapview .mapsec { position: relative; inset: auto; min-width: 0; min-height: 0;
+  border: 0; border-radius: 0; transition: none; overflow: visible; z-index: auto; }
+.ui-encuadrada.mapview .mapa-lienzo { position: relative; inset: auto; width: 100%; height: 100%; min-height: 0;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px; overflow: visible; background: transparent; container-type: normal; }
+.mapa-relojes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 42px; }
+.reloj-compacto { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px;
+  border: 1px solid #dce3ee; border-radius: 9px; background: #fff; color: #243652; }
+.reloj-compacto span { font-size: 9px; letter-spacing: .08em; font-weight: 800; color: #52627b; }
+.reloj-compacto b { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.reloj-simulado { border-color: #c7d2fe; background: #f5f6ff; }
+.reloj-simulado span { color: #4f46e5; }
+.mapa-dimensiones { margin-left: auto; font-size: 10px; color: #64748b; }
+.mapa-ventana { position: relative; min-height: 0; min-width: 0; overflow: hidden;
+  border: 1px solid #c5cfdd; border-radius: 12px; background: #eaf0f6; isolation: isolate; }
+.ui-encuadrada.mapview .mapa-ventana .mapa { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ui-encuadrada.mapview .mapa .grid-line { stroke: #d8e1eb; stroke-width: .45; }
+.ui-encuadrada.mapview .mapa .grid-major { stroke: #b6c3d3; stroke-width: .8; }
+.ciudad-coordenadas { font-family: Archivo, sans-serif; pointer-events: none; }
+.ui-encuadrada.mapview .mapa-filtros { top: 12px; right: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; }
+.ui-encuadrada.mapview .panel-leyenda { top: 10px; right: 10px; width: 240px; }
+.ui-encuadrada.mapview .panel-leyenda.panel-flotante-plegado { width: auto; }
+.ui-encuadrada.mapview .panel-leyenda .panel-flotante-cuerpo { max-height: min(300px, 55vh); overflow-y: auto; }
+.ui-encuadrada.mapview .mapa-cartel { min-width: 0; width: min(330px, calc(100% - 40px)); top: 50%; box-sizing: border-box; }
+
+/* Rutas secundarias tranquilas; foco y selección conservan contraste accesible. */
+.ui-encuadrada .trazo-visible { opacity: .34; stroke-width: 2; }
+.ui-encuadrada .trazo-recorrido { opacity: .09; stroke-width: 1.6; }
+.ui-encuadrada .trazo-final .trazo-recorrido { display: none; }
+.ui-encuadrada .trazo-resaltado .trazo-pendiente,
+.ui-encuadrada .trazo-ruta:hover .trazo-pendiente,
+.ui-encuadrada .trazo-ruta:focus-within .trazo-pendiente { stroke: #4338ca; stroke-width: 3; opacity: .9; }
+.ui-encuadrada .trazo-envio-resaltado .trazo-pendiente { stroke: #2563eb; stroke-width: 3; opacity: .95; }
+.ui-encuadrada .trazo-resaltado .trazo-recorrido,
+.ui-encuadrada .trazo-ruta:hover .trazo-recorrido,
+.ui-encuadrada .trazo-ruta:focus-within .trazo-recorrido { stroke: #64748b; stroke-width: 2; opacity: .45; }
+.ui-encuadrada .trazo-envio-atenuado .trazo-pendiente { opacity: .1; }
+.ui-encuadrada .unidad-halo { stroke: #6366f1; fill: #e0e7ff; }
+.ui-encuadrada .leyenda-trazo path { stroke: #6366f1; opacity: .6; }
+
+/* El panel ya tiene su propia columna: nunca oculta una franja del mapa. */
+.ui-encuadrada.mapview .riel { position: relative; inset: auto; width: 100%; min-width: 0; min-height: 0;
+  border: 1px solid #dce3ee; border-radius: 12px; box-shadow: 0 3px 14px #18304c08; }
+.ui-encuadrada.mapview .riel > header { min-height: 42px; padding: 10px 14px; box-sizing: border-box; }
+.ui-encuadrada.mapview .riel > header h2 { font-size: 12px; color: #334155; letter-spacing: .02em; }
+.ui-encuadrada.mapview .riel-pestania { position: relative; inset: auto; width: 44px; height: 100%; min-height: 0;
+  transform: none; border: 1px solid #dce3ee; border-radius: 10px; writing-mode: vertical-rl;
+  cursor: pointer; background: #fff; box-shadow: none; color: #334155; }
+.ui-encuadrada .riel-cuerpo { overscroll-behavior: contain; scrollbar-gutter: stable; }
+.ui-encuadrada .acc-cuerpo { min-width: 0; }
+.panel-productos-contenido { display: grid; gap: 10px; min-width: 0; }
+.panel-productos-contenido > .nota, .panel-productos-contenido > .field { margin: 0; }
+.panel-productos-contenido .productos-etiqueta { white-space: normal; }
+.panel-productos-contenido .productos-etiqueta svg { color: #6366f1; }
+.productos-lista { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.productos-lista li { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fbfcfe; }
+.productos-lista li > div { display: grid; gap: 4px; min-width: 0; }
+.productos-lista b { font-size: 11px; overflow-wrap: anywhere; }
+.productos-lista span, .productos-lista small { font-size: 10px; color: #52627b; }
+.productos-lista .enlace-fila { flex: none; color: #4f46e5; }
+
+/* El historial se puede plegar; las duraciones siempre permanecen fuera de él. */
+.app.ui-encuadrada.mapview .mapa-reproductor { position: static; inset: auto; transform: none;
+  width: 100%; height: auto; min-height: 0; max-height: none; box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px;
+  border: 1px solid #dce3ee; background: #fff; box-shadow: none; opacity: 1; visibility: visible; }
+.ui-encuadrada.mapview .mapa-reproductor[hidden] { display: none; }
+.ui-encuadrada.mapview .reproduccion-controles { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; height: 32px; gap: 6px; }
+.ui-encuadrada.mapview .mapa-reproductor .reproduccion-contador { min-width: 0; font-size: 10px; }
+.ui-encuadrada.mapview .mapa-reproductor input[type=range] { min-width: 45px; flex: 1; }
+.ui-encuadrada.mapview .mapa-reproductor label.reproduccion-velocidad { width: auto; min-width: 0; height: auto; }
+.ui-encuadrada.mapview .mapa-reproductor button.reproduccion-principal { width: auto; min-width: 84px; height: 30px; }
+.mapa-transcurrido { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+  border: 1px solid #dce3ee; border-radius: 12px; background: #fff; box-sizing: border-box; }
+.mapa-transcurrido > div { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.mapa-transcurrido > div > span { color: #64748b; font-size: 10px; }
+.mapa-transcurrido b { color: #172b49; font-size: 16px; font-variant-numeric: tabular-nums; }
+.historial-alternar { flex: none; border: 1px solid #c7d2fe; border-radius: 8px; padding: 9px 10px;
+  background: #f5f6ff; color: #4338ca; font-size: 11px; font-weight: 700; }
+.historial-alternar:disabled { opacity: .45; cursor: default; }
+.ui-encuadrada .envio-en-mapa { top: 54px; max-width: calc(100% - 80px); font-size: 10px; }
+
+@media (max-width: 1150px) {
+  .espacio-simulacion { grid-template-columns: minmax(0, 1fr) 310px; }
+  .estado-resumen { gap: 5px; padding: 7px; font-size: 10px; }
+  .ui-encuadrada.mapview .top { gap: 9px; }
+  .ui-encuadrada.mapview .wordmark { display: none; }
+  .ui-encuadrada .mapa-dimensiones { display: none; }
+  .ui-encuadrada.mapview .mapa-reproductor { flex-wrap: wrap; }
+  .ui-encuadrada.mapview .mapa-reproductor label.reproduccion-velocidad { margin-left: auto; }
+  .mapa-transcurrido { flex-wrap: wrap; gap: 8px; }
+  .historial-alternar { padding: 7px; font-size: 10px; }
+}
+@media (max-width: 760px) {
+  .app.mapview.ui-encuadrada { --toph: 104px; }
+  .ui-encuadrada.mapview .top { flex-wrap: wrap; align-content: center; gap: 7px 9px; padding: 7px 10px; }
+  .ui-encuadrada.mapview .top h1 { flex: 1; font-size: 14px; }
+  .ui-encuadrada.mapview .top-controles { order: 4; }
+  .ui-encuadrada.mapview .top-estado { order: 5; margin-left: auto; gap: 5px; }
+  .ui-encuadrada.mapview .estado-ejecucion { font-size: 9px; padding: 5px 7px; }
+  .ui-encuadrada.mapview .top-controles .barra-mapa-boton { width: 30px; height: 30px; padding: 0; justify-content: center; }
+  .ui-encuadrada.mapview .top-controles .barra-mapa-boton span { display: none; }
+  .espacio-simulacion { top: calc(var(--toph) + 8px); right: 8px; left: 8px; bottom: 78px;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(225px, 1fr) minmax(170px, .85fr); gap: 10px; overflow-y: auto; }
+  .ui-encuadrada.mapview:not(.con-riel) .espacio-simulacion { grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(240px, 1fr) 34px; }
+  .espacio-simulacion:has(.mapa-reproductor:not([hidden])) { bottom: 180px; }
+  .ui-encuadrada.mapview .riel-pestania { writing-mode: horizontal-tb; width: 100%; height: 34px; }
+  .ui-encuadrada.mapview .mapa-lienzo { gap: 6px; }
+  .mapa-relojes { gap: 5px; min-height: 32px; flex-wrap: nowrap; }
+  .reloj-compacto { flex: 1; min-width: 0; gap: 4px; padding: 6px; }
+  .reloj-compacto b { font-size: 10px; }
+  .reloj-compacto span { font-size: 8px; }
+  .mapa-transcurrido { position: fixed; z-index: 40; right: 8px; bottom: max(7px, env(safe-area-inset-bottom)); left: 8px;
+    padding: 8px 10px; flex-wrap: nowrap; box-shadow: 0 -3px 12px #172b490a; }
+  .mapa-transcurrido > div > span { font-size: 8px; }
+  .mapa-transcurrido b { font-size: 13px; }
+  .historial-alternar { max-width: 96px; padding: 6px; font-size: 9px; }
+  .app.ui-encuadrada.mapview .mapa-reproductor { position: fixed; z-index: 39; bottom: 78px; left: 8px; right: 8px;
+    width: auto; transform: none; gap: 6px; padding: 8px; background: #fff; box-shadow: 0 -3px 15px #172b4915; }
+  .app.ui-encuadrada.mapview .mapa-reproductor label.reproduccion-velocidad { height: 28px; font-size: 10px; }
+  .ui-encuadrada.mapview .mapa-reproductor .reproduccion-velocidad select { height: 28px; }
+  .ui-encuadrada .envio-en-mapa { top: 38px; padding: 5px 8px; }
+}
+@media (max-width: 430px) {
+  .app.mapview.ui-encuadrada { --toph: 138px; }
+  .ui-encuadrada.mapview .top-controles { flex-basis: 100%; }
+  .ui-encuadrada.mapview .top-estado { order: 3; flex-basis: 100%; margin: 0; }
+  .estado-resumen { flex: 1; justify-content: center; padding: 5px; }
+}

@@ -295,7 +295,7 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
                 if (anterior != null) {
                     anterior[vecino] = actual;
                 }
-                if (admision.dejaSeguir(vecino, siguientePaso)) {
+                if (!Ciudad.esEsquina(ubicacion(vecino)) && admision.dejaSeguir(vecino, siguientePaso)) {
                     cola.add(vecino);
                 }
             }
@@ -330,7 +330,13 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         if (y < Ciudad.ALTO_KM) {
             resultado[cantidad++] = nodo + NODOS_POR_FILA;
         }
-        return Arrays.copyOf(resultado, cantidad);
+        int admitidos = 0;
+        for (int i = 0; i < cantidad; i++) {
+            if (Ciudad.permiteArista(ubicacion(nodo), ubicacion(resultado[i]))) {
+                resultado[admitidos++] = resultado[i];
+            }
+        }
+        return Arrays.copyOf(resultado, admitidos);
     }
 
     private static int indice(Ubicacion nodo) {

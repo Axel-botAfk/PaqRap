@@ -56,6 +56,9 @@ function valido(punto) {
 }
 
 const indice = punto => punto.y * COLUMNAS + punto.x;
+const esEsquina = p => (p.x === 0 || p.x === ANCHO) && (p.y === 0 || p.y === ALTO);
+const permiteArista = (a, b) => !((a.x === b.x && (a.x === 0 || a.x === ANCHO))
+  || (a.y === b.y && (a.y === 0 || a.y === ALTO))) || esEsquina(a) || esEsquina(b);
 
 // Camino visual del plan vigente. Los bloqueos se evalúan en la instantánea mostrada;
 // no representa el itinerario histórico ni sustituye la evaluación temporal del motor.
@@ -78,12 +81,12 @@ export function caminoEnGrilla(origen, destino, bloqueados = new Set()) {
     const y = Math.floor(actual / COLUMNAS);
     for (const [dx, dy] of DIRECCIONES) {
       const siguiente = { x: x + dx, y: y + dy };
-      if (!valido(siguiente)) continue;
+      if (!valido(siguiente) || !permiteArista({ x, y }, siguiente)) continue;
       const posicion = indice(siguiente);
       if (anterior[posicion] !== -1) continue;
       anterior[posicion] = actual;
       // Un nodo cerrado puede ser destino, pero no se atraviesa.
-      if (!bloqueados.has(posicion)) cola[ultimo++] = posicion;
+      if (!esEsquina(siguiente) && !bloqueados.has(posicion)) cola[ultimo++] = posicion;
     }
   }
 
@@ -338,6 +341,27 @@ export function cargaEnTrayecto(preparado, instanteMs, cargaDelCorte) {
     if (Number.isFinite(paso.cargaAbordo)) carga = paso.cargaAbordo;
   }
   return carga;
+}
+
+/** Explica paradas válidas sin confundir producto fungible a bordo con pedidos asignados. */
+export function actividadDeUnidad(vehiculo, instanteMs, rutas, preparado) {
+  if (vehiculo.estado !== 'DISPONIBLE') return null;
+  const finAtencion = Date.parse(vehiculo.disponibleDesde);
+  if (Number.isFinite(finAtencion) && finAtencion > instanteMs) {
+    return { texto: 'Atendiendo entrega', hasta: vehiculo.disponibleDesde };
+  }
+  for (const tramo of preparado?.tramos || []) {
+    if (instanteMs >= tramo.origen.ms && instanteMs < tramo.destino.ms) {
+      if (tramo.destino.hito === 'FIN_ENTREGA' && tramo.origen.ubicacion.x === tramo.destino.ubicacion.x
+          && tramo.origen.ubicacion.y === tramo.destino.ubicacion.y) {
+        return { texto: 'Atendiendo entrega', hasta: tramo.destino.instante };
+      }
+      if (tramo.camino.length > 1) return { texto: 'En recorrido' };
+    }
+  }
+  const asignada = rutas.some(r => r.vehiculoId === vehiculo.id && r.paradas?.length);
+  if (!asignada) return { texto: vehiculo.cargaAbordo > 0 ? 'Con carga, sin entrega asignada' : 'Sin entrega asignada' };
+  return { texto: 'Entrega programada' };
 }
 
 /**

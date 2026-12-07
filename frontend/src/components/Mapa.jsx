@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ANCHO, ALTO, xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
   prepararTrayectos, posicionEnTrayecto, posicionContinuaEnTrayecto, cargaEnTrayecto, trazosConRecorrido,
   segmentosEnInstante, retornosEnInstante, rutaFinalizadaEn, orientacionEnTrayecto, orientacionEnFotogramas,
-  giroMasCorto } from '../mapa.js';
+  giroMasCorto, actividadDeUnidad } from '../mapa.js';
 import { aMs } from '../reloj.js';
 import { bloqueosEn } from '../bloqueos.js';
 import { ocupacionDeAlmacen, COLORES_OCUPACION, ETIQUETAS_OCUPACION, NIVELES_OCUPACION } from '../ocupacion.js';
@@ -480,15 +480,18 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     if (grupo.length === 1) {
       const v = grupo[0];
       const regresa = retornos.some(r => r.vehiculoId === v.id);
+      const actividad = actividadDeUnidad(v, instanteMs, rutas, trayectosParaGiro.get(v.id));
+      const textoActividad = regresa ? 'Regresando al almacén central'
+        : actividad ? `${actividad.texto}${actividad.hasta ? ' hasta ' + fecha(actividad.hasta) : ''}` : estadoVehiculo(v.estado);
       const averiaDeLaUnidad = averiasVigentes.get(v.id);
       return { titulo: `${v.id} · ${ETIQUETA_TIPO[v.tipo] || v.tipo}`,
         lineas: [`Nodo (${v.ubicacion.x}, ${v.ubicacion.y})`,
           `Carga ${numero(v.cargaAbordo)} / ${numero(v.capacidad)}`,
-          ETIQUETAS_CARGA[estadoDeCarga(v)], regresa ? 'Regresando al almacén central' : estadoVehiculo(v.estado),
+          ETIQUETAS_CARGA[estadoDeCarga(v)], textoActividad,
           ...(averiaDeLaUnidad ? [`${ETIQUETAS_AVERIA[averiaDeLaUnidad.tipo]} · ${averiaDeLaUnidad.fase === 'en-sitio' ? 'en el lugar hasta ' + fecha(new Date(averiaDeLaUnidad.fin)) : 'permanencia cumplida'}`] : []),
           `Última publicación ${fecha(fotoObservada?.reloj)}`],
         nodo: `Nodo (${v.ubicacion.x}, ${v.ubicacion.y})`,
-        estado: regresa ? 'Regresando al central' : estadoVehiculo(v.estado), estadoClave: regresa ? 'EN_RUTA' : v.estado,
+        estado: textoActividad, estadoClave: regresa ? 'EN_RUTA' : v.estado,
         carga: `${numero(v.cargaAbordo)} / ${numero(v.capacidad)}`,
         estadoCarga: ETIQUETAS_CARGA[estadoDeCarga(v)],
         publicacion: fecha(fotoObservada?.reloj) };

@@ -488,7 +488,7 @@ final class EjecucionesService {
                             var base = Vistas.vehiculo(v);
                             return new VehiculoVista(base.id(), base.tipo(), base.ubicacion(), base.estado(),
                                     base.capacidad(), base.cargaAbordo(), origen == null ? null : origen.getId(), minutos,
-                                    kmOrigen, kmRecorridos.get(v.getId()));
+                                    kmOrigen, kmRecorridos.get(v.getId()), base.disponibleDesde());
                         }).toList();
                         if (ventana.relojPlan != null) {
                             ventana.planes.add(new PlanVista(-1, ventana.relojPlan, ventana.rutas,

@@ -4,7 +4,8 @@ import { ANCHO, ALTO, xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
   prepararTrayectos, posicionEnTrayecto, posicionContinuaEnTrayecto, cargaEnTrayecto, trazosConRecorrido,
   segmentosEnInstante, retornosEnInstante, rutaFinalizadaEn, orientacionEnTrayecto, orientacionEnFotogramas,
   giroMasCorto, actividadDeUnidad } from '../mapa.js';
-import { aMs } from '../reloj.js';
+import { aMs, aIso } from '../reloj.js';
+import { refrigerioEn } from '../refrigerio.js';
 import { bloqueosEn } from '../bloqueos.js';
 import { ocupacionDeAlmacen, COLORES_OCUPACION, ETIQUETAS_OCUPACION, NIVELES_OCUPACION } from '../ocupacion.js';
 import { esFinal } from '../services/api.js';
@@ -248,11 +249,15 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   // En vivo cada unidad sigue los hitos que el simulador informó para la ventana; las que no
   // tienen recorrido se quedaron quietas y se muestran donde las deja el corte.
   const trayectosPreparados = useMemo(() => trayectosEnVivo
-    ? prepararTrayectos(trayectosEnVivo, aMs, bloqueados) : null, [trayectosEnVivo, bloqueados]);
+    ? prepararTrayectos(trayectosEnVivo, aMs, bloqueados, mapaDatos?.refrigerio) : null,
+  [trayectosEnVivo, bloqueados, mapaDatos?.refrigerio]);
   const trayectosParaGiro = useMemo(() => prepararTrayectos(
-    enVivo ? trayectosEnVivo : trayectosDelInstante, aMs, bloqueados),
-  [enVivo, trayectosEnVivo, trayectosDelInstante, bloqueados]);
+    enVivo ? trayectosEnVivo : trayectosDelInstante, aMs, bloqueados, mapaDatos?.refrigerio),
+  [enVivo, trayectosEnVivo, trayectosDelInstante, bloqueados, mapaDatos?.refrigerio]);
   const instanteMs = instante ? aMs(instante) : NaN;
+  const pausaComida = ejecucion ? refrigerioEn(instanteMs, mapaDatos?.refrigerio) : null;
+  const enRefrigerio = !!pausaComida && instanteMs >= pausaComida.desde && instanteMs < pausaComida.hasta;
+  const unidadEnRefrigerio = v => enRefrigerio && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado);
   const retornos = useMemo(() => retornosEnInstante(trayectosParaGiro, instanteMs), [trayectosParaGiro, instanteMs]);
   const enCortePublicado = enVivo && (ejecucion?.reloj === instante
     || fotogramas.some(corte => corte.reloj === instante));
@@ -481,7 +486,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       const v = grupo[0];
       const regresa = retornos.some(r => r.vehiculoId === v.id);
       const actividad = actividadDeUnidad(v, instanteMs, rutas, trayectosParaGiro.get(v.id));
-      const textoActividad = regresa ? 'Regresando al almacén central'
+      const textoActividad = unidadEnRefrigerio(v) ? `En refrigerio hasta ${fecha(aIso(pausaComida.hasta))}`
+        : regresa ? 'Regresando al almacén central'
         : actividad ? `${actividad.texto}${actividad.hasta ? ' hasta ' + fecha(actividad.hasta) : ''}` : estadoVehiculo(v.estado);
       const averiaDeLaUnidad = averiasVigentes.get(v.id);
       return { titulo: `${v.id} · ${ETIQUETA_TIPO[v.tipo] || v.tipo}`,
@@ -606,6 +612,12 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <span>SIM</span><b>{ejecucion && instante ? fechaReloj(instante) : '—'}</b>
       </time>
       <span className="mapa-dimensiones">70 × 50 km · retícula de 1 km</span>
+      {pausaComida && <span className={`refrigerio-indicador ${enRefrigerio ? 'refrigerio-activo' : ''}`}
+        role="status" title="Horario del motor, según el reloj simulado. Las unidades operativas no avanzan durante el refrigerio.">
+        <span aria-hidden="true">☕</span>
+        {enRefrigerio ? `Refrigerio hasta ${fechaReloj(aIso(pausaComida.hasta)).split(' ').at(-1)}`
+          : `Próximo refrigerio ${fechaReloj(aIso(pausaComida.desde)).split(' ').at(-1)}`}
+      </span>}
     </div>
     <div className="mapa-ventana" ref={lienzoRef}>
     <svg ref={svgRef} className={`mapa ${arrastrando ? 'mapa-arrastrando' : ''}`}
@@ -613,7 +625,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       role="img" aria-label="Mapa de rutas, pedidos y vehículos sobre la retícula de la ciudad"
       onPointerDown={empezarArrastre} onPointerMove={mover}
       onPointerUp={soltar} onPointerCancel={soltar}>
-      <defs><clipPath id={ciudadClip}><rect x="-16" y="-16" width={LIENZO_ANCHO + 32} height={LIENZO_ALTO + 32} /></clipPath></defs>
+      <defs><clipPath id={ciudadClip}><rect x="-19" y="-19" width={LIENZO_ANCHO + 38} height={LIENZO_ALTO + 38} /></clipPath></defs>
       <FondoUrbano />
       <g clipPath={`url(#${ciudadClip})`}>
       {bloqueosActivos.flatMap((bloqueo, indice) => bloqueo.nodos.map((nodo, n) =>
@@ -778,6 +790,11 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
             <text x="6" y="7" textAnchor="middle" style={{ fontSize: 6 }}>{grupo.length}</text>
           </>}
         </>}
+        {grupo.some(unidadEnRefrigerio) && <g className="mapa-refrigerio" transform="translate(-6,-8)" pointerEvents="none">
+          <title>En refrigerio: unidad detenida hasta {fecha(aIso(pausaComida.hasta))}</title>
+          <circle r="5.5" />
+          <path d="M-2.8 -2h4v3.1c0 2-4 2-4 0Z M1.2 -1.5h1.3c2 0 2 2.2 0 2.2H1.2 M-3.2 3h6" />
+        </g>}
       </g>;
       })}
       </g>
@@ -808,6 +825,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           <span><svg className="leyenda-trazo" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Ruta pendiente (color de su unidad)</span>
           <span><svg className="leyenda-trazo leyenda-trazo-recorrido" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Tramo ya recorrido</span>
           <span><svg className="leyenda-trazo leyenda-retorno" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4h26" /></svg> Regreso al central sin entregas</span>
+          <span>☕ Refrigerio: la unidad permanece detenida</span>
           <span><i className="punto punto-salida" /> S: salida</span>
           <span><i className="punto punto-llegada" /> Números: orden de entrega (aro: última)</span>
           <span><i className="punto punto-alerta" /> Sin asignar</span>

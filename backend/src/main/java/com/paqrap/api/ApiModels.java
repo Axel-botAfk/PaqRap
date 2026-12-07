@@ -259,8 +259,18 @@ public final class ApiModels {
                                int stockInicial) { }
     public record BloqueoVista(LocalDateTime inicio, LocalDateTime fin,
                                List<Coordenada> nodos) { }
+    public record HorarioRefrigerioVista(List<Integer> horasInicio, int duracionMinutos) {
+        static HorarioRefrigerioVista delMotor() {
+            return new HorarioRefrigerioVista(com.paqrap.modelo.Turnos.horasDeRefrigerio(),
+                    (int) Math.round(com.paqrap.modelo.Turnos.HORAS_DE_REFRIGERIO * 60));
+        }
+    }
     public record MapaDatosVista(List<AlmacenVista> almacenes,
-                                 List<BloqueoVista> bloqueos) { }
+                                 List<BloqueoVista> bloqueos, HorarioRefrigerioVista refrigerio) {
+        public MapaDatosVista(List<AlmacenVista> almacenes, List<BloqueoVista> bloqueos) {
+            this(almacenes, bloqueos, HorarioRefrigerioVista.delMotor());
+        }
+    }
 
     /** Archivo de ventas o de bloqueos guardado en la base y cuántos registros aportó. */
     public record ArchivoBaseVista(long id, String tipo, String nombre, LocalDate periodoInicio,

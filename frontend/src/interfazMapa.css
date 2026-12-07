@@ -194,6 +194,16 @@
 }
 
 /* Acciones del visualizador: la misma paleta roja del resto de PaqRap. */
+.refrigerio-indicador { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px;
+  border: 1px solid #c7d2fe; border-radius: 8px; background: #f5f6ff; color: #24347b;
+  font-size: 11px; font-weight: 600; white-space: nowrap; }
+.refrigerio-indicador.refrigerio-activo { color: #fff; background: #24347b; border-color: #24347b; }
+.mapa-refrigerio circle { fill: #24347b; stroke: white; stroke-width: 1.2; }
+.mapa-refrigerio path { fill: none; stroke: white; stroke-width: .9; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 700px) {
+  .mapa-relojes { flex-wrap: wrap; }
+  .refrigerio-indicador { margin-left: auto; padding: 3px 7px; font-size: 9px; }
+}
 .ui-encuadrada.mapview .barra-mapa-boton[title="Filtrar el mapa"] {
   background: var(--action-red); border-color: var(--action-red); color: #fff;
 }

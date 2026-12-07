@@ -1,6 +1,7 @@
 package com.paqrap.planificador.ruteo;
 
 import com.paqrap.modelo.Ciudad;
+import com.paqrap.modelo.Turnos;
 import com.paqrap.modelo.Ubicacion;
 
 import java.time.LocalDateTime;
@@ -71,7 +72,6 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     private static final int NODOS_POR_FILA = Ciudad.ANCHO_KM + 1;
     private static final int TOTAL_NODOS = NODOS_POR_FILA * (Ciudad.ALTO_KM + 1);
     private static final int NO_ALCANZABLE = -1;
-    private static final long NANOS_POR_HORA = 3_600_000_000_000L;
 
     /**
      * Tope de orígenes distintos conservados por ventana; al superarlo se descarta la ventana.
@@ -218,8 +218,8 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         for (int nodo = recorrido.anterior()[meta];
                 recorrido.distancia()[nodo] > 0;
                 nodo = recorrido.anterior()[nodo]) {
-            long nanos = Math.round(recorrido.distancia()[nodo] * horasPorArista * NANOS_POR_HORA);
-            if (mapa.estaBloqueado(ubicacion(nodo), salida.plusNanos(nanos))) {
+            if (mapa.estaBloqueado(ubicacion(nodo), Turnos.avanzar(salida,
+                    recorrido.distancia()[nodo] * horasPorArista))) {
                 return false;
             }
         }
@@ -229,14 +229,14 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     /** ¿Empieza o termina algún bloqueo mientras la unidad recorre el tramo? */
     private boolean cruzaUnCambio(LocalDateTime salida, int pasos, double velocidadKmH) {
         double horas = pasos * Ciudad.KM_POR_ARISTA / velocidadKmH;
-        return mapa.hayCambioEntre(salida, salida.plusNanos(Math.round(horas * NANOS_POR_HORA)));
+        return mapa.hayCambioEntre(salida, Turnos.avanzar(salida, horas));
     }
 
     private Admision admisionPorHoraDePaso(LocalDateTime salida, double velocidadKmH) {
         double horasPorArista = Ciudad.KM_POR_ARISTA / velocidadKmH;
         return (nodo, paso) -> !mapa.estaBloqueado(
                 ubicacion(nodo),
-                salida.plusNanos(Math.round(paso * horasPorArista * NANOS_POR_HORA))
+                Turnos.avanzar(salida, paso * horasPorArista)
         );
     }
 

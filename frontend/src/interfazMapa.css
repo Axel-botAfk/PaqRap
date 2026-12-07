@@ -51,6 +51,8 @@
 .ui-encuadrada .trazo-ruta:hover .trazo-recorrido,
 .ui-encuadrada .trazo-ruta:focus-within .trazo-recorrido { stroke: #64748b; stroke-width: 2; opacity: .45; }
 .ui-encuadrada .trazo-envio-atenuado .trazo-pendiente { opacity: .1; }
+.ui-encuadrada .trazo-retorno .trazo-visible { stroke-dasharray: 3 4; }
+.ui-encuadrada .leyenda-retorno path { stroke-dasharray: 3 4; }
 .ui-encuadrada .unidad-halo { stroke: #6366f1; fill: #e0e7ff; }
 .ui-encuadrada .leyenda-trazo path { stroke: #6366f1; opacity: .6; }
 

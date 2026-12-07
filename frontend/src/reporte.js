@@ -10,7 +10,7 @@ import { aMs } from './reloj.js';
  */
 export function ultimoPlanEstable(planes, limite = null) {
   const tope = aMs(limite);
-  const candidatos = (planes || []).filter(plan => Number.isFinite(aMs(plan?.reloj))
+  const candidatos = (planes || []).filter(plan => !plan?.soloRetorno && Number.isFinite(aMs(plan?.reloj))
     && (!Number.isFinite(tope) || aMs(plan.reloj) <= tope));
   if (!candidatos.length) return null;
   return candidatos.reduce((ultimo, plan) => (aMs(plan.reloj) > aMs(ultimo.reloj)

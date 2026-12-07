@@ -115,7 +115,11 @@ public final class ApiModels {
      */
     public record PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas,
                             LocalDateTime hasta, List<TrayectoVista> trayectos,
-                            List<PedidoVista> noAsignados) {
+                            List<PedidoVista> noAsignados, boolean soloRetorno) {
+        public PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas,
+                         LocalDateTime hasta, List<TrayectoVista> trayectos, List<PedidoVista> noAsignados) {
+            this(indice, reloj, rutas, hasta, trayectos, noAsignados, false);
+        }
         public PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas) {
             this(indice, reloj, rutas, null, List.of(), List.of());
         }

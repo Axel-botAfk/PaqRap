@@ -194,6 +194,8 @@ export function trazosConRecorrido(rutas, preparados, bloqueados = new Set()) {
     let ultimaRuta = rutasDeUnidad[0];
     for (let indice = 0; indice < preparado.tramos.length; indice++) {
       const tramo = preparado.tramos[indice];
+      // El regreso sin entregas se dibuja aparte y no pertenece a la entrega anterior.
+      if (tramo.origen.hito === 'INICIO_RETORNO') continue;
       const ruta = entregas.find(entrega => entrega.indice >= indice)?.ruta || ultimaRuta;
       ultimaRuta = ruta;
       if (tramo.camino.length > 1) tramosObservados.get(ruta.id).push({
@@ -220,6 +222,21 @@ export function trazosConRecorrido(rutas, preparados, bloqueados = new Set()) {
     }
     return { ruta, tramos: detalles.map(detalle => detalle.camino), detalles };
   });
+}
+
+/** Regresos publicados que están en curso en el reloj visible, sin inventar una ruta de pedido. */
+export function retornosEnInstante(preparados, instanteMs) {
+  const retornos = [];
+  if (!Number.isFinite(instanteMs)) return retornos;
+  for (const [vehiculoId, preparado] of preparados || []) {
+    for (const tramo of preparado.tramos || []) {
+      if (tramo.origen.hito !== 'INICIO_RETORNO' || tramo.camino.length < 2
+          || instanteMs < tramo.origen.ms || instanteMs >= tramo.destino.ms) continue;
+      retornos.push({ vehiculoId, camino: tramo.camino,
+        origenMs: tramo.origen.ms, destinoMs: tramo.destino.ms });
+    }
+  }
+  return retornos;
 }
 
 /**

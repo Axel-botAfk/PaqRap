@@ -129,7 +129,6 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
 
     <Acordeon titulo="Preferencias de visualización" abierto={false}>
       <h4 className="preferencias-titulo">Umbrales del semáforo</h4>
-      <p className="nota">Se guardan en este navegador y se aplican al mapa y a los paneles de los tres escenarios.</p>
       <PanelUmbrales umbrales={umbrales} alGuardar={alGuardarUmbrales}
         alRestablecer={alRestablecerUmbrales} />
     </Acordeon>
@@ -147,8 +146,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
 
     {!soloConfiguracion && <>
 
-    <Acordeon titulo={<><IconoUI nombre="ruta" size={17}
-      className="rutas-instante-icono" />Rutas del instante</>} nota={numero(rutas.length)}>
+    <Acordeon titulo="Rutas del instante" nota={numero(rutas.length)}>
       {calculandoRutas ? <p className="vacio" role="status">Calculando rutas…</p>
         : rutas.length === 0 ? <p className="vacio">No hay rutas planificadas para este instante.</p>
           : <div className="lista-rutas">{rutas.map((ruta, indice) => <button key={`${ruta.id}-${indice}`}
@@ -164,15 +162,14 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
         <b>{decimal(totalRutas.km, ' km')} · S/ {decimal(totalRutas.costo)}</b></p>}
     </Acordeon>
 
-    <Acordeon titulo={<><IconoUI nombre="camion" size={17} />Unidades de transporte</>} abierto={false}
+    <Acordeon titulo="Unidades de transporte" abierto={false}
       nota={vehiculos.length ? numero(vehiculos.length) : null}>
       <PanelUnidades vehiculos={vehiculos} rutas={rutas} averias={averiasDelInstante}
         seleccionada={unidadSeleccionada} alSeleccionar={alSeleccionarUnidad} reloj={instante}
         trayectos={trayectos} umbrales={umbrales} />
     </Acordeon>
 
-    <Acordeon titulo={<><IconoUI nombre="averias" size={18}
-      className="averia-registro-icono" />Registrar avería</>} abierto={false}
+    <Acordeon titulo="Registrar avería" abierto={false}
       nota={averias.length ? numero(averias.length) : null}>
       <form onSubmit={cfg.alRegistrarAveria}>
         <div className="field"><label htmlFor="a-unidad">Placa</label>
@@ -196,10 +193,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
       </form>
     </Acordeon>
 
-    <Acordeon titulo={<><svg className="alm-inventario-icono" width="17" height="17" viewBox="0 0 24 24"
-      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-      aria-hidden="true" focusable="false"><path d="m3 9 9-6 9 6v12H3V9Z"/>
-      <path d="M8 21v-8h8v8M8 13h8M12 7h.01"/></svg>Inventario de almacenes</>} abierto={false}
+    <Acordeon titulo="Inventario de almacenes" abierto={false}
       nota={mapaDatos?.almacenes?.length ? numero(mapaDatos.almacenes.length) : null}>
       <PanelAlmacenes inventario={inventario} mapaDatos={mapaDatos} rutas={rutas}
         planes={planes} instante={instante}

@@ -409,7 +409,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const iconoUnidad = (px, py) => `translate(${x(px)},${y(py)}) scale(${escalaIcono})`;
 
   // Ficha al pasar el cursor: el <title> nativo tarda en salir y no admite varias líneas.
-  function mostrarTip(evento, titulo, lineas, vehiculoId = null, almacenId = null) {
+  function mostrarTip(evento, titulo, lineas, vehiculoId = null, almacenId = null, esGrupo = false) {
     const caja = lienzoRef.current?.getBoundingClientRect();
     if (!caja) return;
     const xPuntero = evento.clientX - caja.left;
@@ -432,7 +432,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       return;
     }
     setTip(actual => actual?.fijo ? actual
-      : { titulo, lineas, x: xPuntero, y: yPuntero });
+      : { titulo, lineas, esGrupo, x: xPuntero, y: yPuntero });
   }
   const ocultarTip = () => setTip(actual => actual?.fijo ? actual : null);
 
@@ -442,7 +442,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     const origen = evento.currentTarget.getBoundingClientRect();
     const clientX = Number.isFinite(evento.clientX) ? evento.clientX : origen.left + origen.width / 2;
     const clientY = Number.isFinite(evento.clientY) ? evento.clientY : origen.top + origen.height / 2;
-    setTip({ fijo: true, ids: grupo.map(v => v.id),
+    setTip({ fijo: true, esGrupo: true, ids: grupo.map(v => v.id),
       x: Math.max(10, Math.min(clientX - caja.left, caja.width - 310)),
       y: Math.max(10, Math.min(clientY - caja.top, caja.height - 350)) });
   }
@@ -712,8 +712,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         role={grupo.length > DETALLE_MAXIMO || elegible ? 'button' : 'img'}
         tabIndex={grupo.length > DETALLE_MAXIMO || elegible ? 0 : undefined}
         aria-label={`${ficha.titulo}. ${ficha.lineas.join('. ')}`}
-        onPointerEnter={e => mostrarTip(e, ficha.titulo, ficha.lineas, grupo.length === 1 ? grupo[0].id : null)}
-        onPointerMove={e => mostrarTip(e, ficha.titulo, ficha.lineas, grupo.length === 1 ? grupo[0].id : null)}
+        onPointerEnter={e => mostrarTip(e, ficha.titulo, ficha.lineas, grupo.length === 1 ? grupo[0].id : null, null, grupo.length > 1)}
+        onPointerMove={e => mostrarTip(e, ficha.titulo, ficha.lineas, grupo.length === 1 ? grupo[0].id : null, null, grupo.length > 1)}
         onPointerLeave={ocultarTip}
         onPointerDown={e => { if (grupo.length > DETALLE_MAXIMO || elegible) e.stopPropagation(); }}
         onClick={e => {
@@ -819,7 +819,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       <b>{ejecucion?.estado === 'PENDIENTE' ? 'Preparando la corrida…' : 'Calculando rutas…'}</b>
       <span>El planificador está trabajando. Mostraremos las rutas nuevas cuando estén listas.</span>
     </div>}
-    {tip && <div ref={tipRef} className={`mapa-tip ${tip.fijo ? 'mapa-tip-fija' : ''} ${fichaVehiculo ? 'mapa-tip-vehiculo' : ''} ${fichaAlmacen ? 'mapa-tip-almacen' : ''} ${tip.aLaIzquierda ? 'mapa-tip-izquierda' : ''}`}
+    {tip && <div ref={tipRef} className={`mapa-tip ${tip.fijo ? 'mapa-tip-fija' : ''} ${tip.esGrupo ? 'mapa-tip-grupo' : ''} ${fichaVehiculo ? 'mapa-tip-vehiculo' : ''} ${fichaAlmacen ? 'mapa-tip-almacen' : ''} ${tip.aLaIzquierda ? 'mapa-tip-izquierda' : ''}`}
       style={{ left: tip.x, top: tip.y, '--punta-y': `${tip.puntaY ?? 18}px` }} role="tooltip">
       {fichaVehiculo ? <>
         <div className="mapa-tip-cabecera">

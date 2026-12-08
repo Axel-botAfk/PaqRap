@@ -28,8 +28,7 @@ export default function PedidosManualesLista({ periodo, version }) {
                 <td>{numero(p.cantidad)}</td><td>{fecha(p.fechaRegistro)}</td><td>{p.horasPlazo} h</td>
               </tr>)}</tbody>
             </table></div>}
-    <div className="card-pie">Estas altas se suman a los archivos o MySQL y a las cargas mensuales.
-      La tabla del instante inferior muestra su planificación cuando la corrida los procesa.
+    <div className="card-pie">
       {pedidos?.length > 100 && ` Se muestran 100 de ${numero(pedidos.length)} altas.`}</div>
   </div>;
 }

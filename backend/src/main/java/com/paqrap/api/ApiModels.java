@@ -90,7 +90,15 @@ public final class ApiModels {
             /** Km recorridos desde la última carga en almacén, sumados entre hitos del trayecto. */
             Double kmRecorridos,
             String retornoId, boolean retornando
+            /** Fin de una atención ya iniciada; no confundir con una detención sin plan. */
+            LocalDateTime disponibleDesde
     ) {
+        public VehiculoVista(String id, String tipo, Coordenada ubicacion, String estado,
+                             int capacidad, int cargaAbordo, String origenId, Double minutosAlOrigen,
+                             Double kmAlOrigen, Double kmRecorridos) {
+            this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, origenId, minutosAlOrigen,
+                    kmAlOrigen, kmRecorridos, null);
+        }
         public VehiculoVista(String id, String tipo, Coordenada ubicacion, String estado,
                              int capacidad, int cargaAbordo) {
             this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, null, null, null, null, null, false);
@@ -122,7 +130,11 @@ public final class ApiModels {
      */
     public record PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas,
                             LocalDateTime hasta, List<TrayectoVista> trayectos,
-                            List<PedidoVista> noAsignados) {
+                            List<PedidoVista> noAsignados, boolean soloRetorno) {
+        public PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas,
+                         LocalDateTime hasta, List<TrayectoVista> trayectos, List<PedidoVista> noAsignados) {
+            this(indice, reloj, rutas, hasta, trayectos, noAsignados, false);
+        }
         public PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas) {
             this(indice, reloj, rutas, null, List.of(), List.of());
         }
@@ -254,8 +266,18 @@ public final class ApiModels {
                                int stockInicial) { }
     public record BloqueoVista(LocalDateTime inicio, LocalDateTime fin,
                                List<Coordenada> nodos) { }
+    public record HorarioRefrigerioVista(List<Integer> horasInicio, int duracionMinutos) {
+        static HorarioRefrigerioVista delMotor() {
+            return new HorarioRefrigerioVista(com.paqrap.modelo.Turnos.horasDeRefrigerio(),
+                    (int) Math.round(com.paqrap.modelo.Turnos.HORAS_DE_REFRIGERIO * 60));
+        }
+    }
     public record MapaDatosVista(List<AlmacenVista> almacenes,
-                                 List<BloqueoVista> bloqueos) { }
+                                 List<BloqueoVista> bloqueos, HorarioRefrigerioVista refrigerio) {
+        public MapaDatosVista(List<AlmacenVista> almacenes, List<BloqueoVista> bloqueos) {
+            this(almacenes, bloqueos, HorarioRefrigerioVista.delMotor());
+        }
+    }
 
     /** Archivo de ventas o de bloqueos guardado en la base y cuántos registros aportó. */
     public record ArchivoBaseVista(long id, String tipo, String nombre, LocalDate periodoInicio,

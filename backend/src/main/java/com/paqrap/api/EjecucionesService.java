@@ -444,6 +444,7 @@ final class EjecucionesService {
                     public void alEjecutar(LocalDateTime desde, LocalDateTime hasta,
                                            List<Trayecto> trayectos) {
                         Ventana ventana = ejecucion.ventanaEnCurso;
+                        ventana.relojMovimiento = desde;
                         ventana.trayectosIteracion = trayectos.stream().map(Vistas::trayecto).toList();
                         for (TrayectoVista trayecto : ventana.trayectosIteracion) {
                             ventana.trayectos.computeIfAbsent(trayecto.vehiculoId(),
@@ -498,13 +499,20 @@ final class EjecucionesService {
                             var base = Vistas.vehiculo(v);
                             return new VehiculoVista(base.id(), base.tipo(), base.ubicacion(), base.estado(),
                                     base.capacidad(), base.cargaAbordo(), origen == null ? null : origen.getId(), minutos,
-                                    kmOrigen, kmRecorridos.get(v.getId()), retornoId, retornoId != null);
+                                    kmOrigen, kmRecorridos.get(v.getId()), retornoId, retornoId != null, base.disponibleDesde());
                         }).toList();
                         if (ventana.relojPlan != null) {
                             ventana.planes.add(new PlanVista(-1, ventana.relojPlan, ventana.rutas,
                                     reloj, ventana.trayectosIteracion, ventana.noAsignados));
                             ventana.relojPlan = null;
                         } else if (!ventana.huboPlan) {
+                            // Guardar el retorno aunque ya no haya pedidos y no se invoque el algoritmo.
+                            // Es movimiento operativo, no otra medición de Ta ni otro plan de entregas.
+                            if (ventana.trayectosIteracion.stream().flatMap(t -> t.pasos().stream())
+                                    .anyMatch(p -> p.hito().equals("INICIO_RETORNO"))) {
+                                ventana.planes.add(new PlanVista(-1, ventana.relojMovimiento, List.of(),
+                                        reloj, ventana.trayectosIteracion, List.of(), true));
+                            }
                             // Sin pedidos en cola no hubo plan: nada queda vigente.
                             ventana.rutas = List.of();
                             ventana.noAsignados = List.of();
@@ -654,7 +662,7 @@ final class EjecucionesService {
             }
             for (PlanVista plan : ventana.planes) {
                 ejecucion.planes.addLast(new PlanVista(ejecucion.siguientePlan++, plan.reloj(),
-                        plan.rutas(), plan.hasta(), plan.trayectos(), plan.noAsignados()));
+                        plan.rutas(), plan.hasta(), plan.trayectos(), plan.noAsignados(), plan.soloRetorno()));
                 if (ejecucion.planes.size() > MAX_PLANES) ejecucion.planes.removeFirst();
             }
             if (ventana.inventario != null) ejecucion.inventario = ventana.inventario;
@@ -873,6 +881,7 @@ final class EjecucionesService {
         LocalDateTime desde;
         LocalDateTime hasta;
         LocalDateTime relojPlan;
+        LocalDateTime relojMovimiento;
         boolean huboPlan;
         List<RutaVista> rutas;
         List<PedidoVista> noAsignados;

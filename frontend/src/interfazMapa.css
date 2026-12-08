@@ -51,6 +51,8 @@
 .ui-encuadrada .trazo-ruta:hover .trazo-recorrido,
 .ui-encuadrada .trazo-ruta:focus-within .trazo-recorrido { stroke: #64748b; stroke-width: 2; opacity: .45; }
 .ui-encuadrada .trazo-envio-atenuado .trazo-pendiente { opacity: .1; }
+.ui-encuadrada .trazo-retorno .trazo-visible { stroke-dasharray: 3 4; }
+.ui-encuadrada .leyenda-retorno path { stroke-dasharray: 3 4; }
 .ui-encuadrada .unidad-halo { stroke: #6366f1; fill: #e0e7ff; }
 .ui-encuadrada .leyenda-trazo path { stroke: #6366f1; opacity: .6; }
 
@@ -211,6 +213,16 @@
 }
 
 /* Acciones del visualizador: la misma paleta roja del resto de PaqRap. */
+.refrigerio-indicador { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px;
+  border: 1px solid #c7d2fe; border-radius: 8px; background: #f5f6ff; color: #24347b;
+  font-size: 11px; font-weight: 600; white-space: nowrap; }
+.refrigerio-indicador.refrigerio-activo { color: #fff; background: #24347b; border-color: #24347b; }
+.mapa-refrigerio circle { fill: #24347b; stroke: white; stroke-width: 1.2; }
+.mapa-refrigerio path { fill: none; stroke: white; stroke-width: .9; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 700px) {
+  .mapa-relojes { flex-wrap: wrap; }
+  .refrigerio-indicador { margin-left: auto; padding: 3px 7px; font-size: 9px; }
+}
 .ui-encuadrada.mapview .barra-mapa-boton[title="Filtrar el mapa"] {
   background: var(--action-red); border-color: var(--action-red); color: #fff;
 }

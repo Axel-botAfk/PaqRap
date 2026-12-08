@@ -8,17 +8,18 @@ const preparar = pasos => prepararTrayectos([{ vehiculoId: 'A1', pasos }], aMs).
 const en = (hora, tramo = '2026-09-01T') => aMs(`${tramo}${hora}`);
 
 const recorrido = preparar([
-  { ubicacion: { x: 0, y: 0 }, instante: '2026-09-01T02:00:00', hito: 'SALIDA' },
-  { ubicacion: { x: 4, y: 0 }, instante: '2026-09-01T02:04:00', hito: 'ENTREGA' },
-  { ubicacion: { x: 4, y: 0 }, instante: '2026-09-01T03:04:00', hito: 'FIN_ENTREGA' },
-  { ubicacion: { x: 4, y: 2 }, instante: '2026-09-01T03:06:00', hito: 'CORTE' }
+  // Calle interior: el borde y=0 ya no es una vía de tránsito.
+  { ubicacion: { x: 0, y: 10 }, instante: '2026-09-01T02:00:00', hito: 'SALIDA' },
+  { ubicacion: { x: 4, y: 10 }, instante: '2026-09-01T02:04:00', hito: 'ENTREGA' },
+  { ubicacion: { x: 4, y: 10 }, instante: '2026-09-01T03:04:00', hito: 'FIN_ENTREGA' },
+  { ubicacion: { x: 4, y: 12 }, instante: '2026-09-01T03:06:00', hito: 'CORTE' }
 ]);
 
 test('entre dos nodos la unidad se desliza en lugar de saltar', () => {
-  assert.deepEqual(posicionContinuaEnTrayecto(recorrido, en('02:01:30')), { x: 1.5, y: 0 });
-  assert.deepEqual(posicionContinuaEnTrayecto(recorrido, en('02:02:30')), { x: 2.5, y: 0 });
+  assert.deepEqual(posicionContinuaEnTrayecto(recorrido, en('02:01:30')), { x: 1.5, y: 10 });
+  assert.deepEqual(posicionContinuaEnTrayecto(recorrido, en('02:02:30')), { x: 2.5, y: 10 });
   // El nodo entero que usan los textos y los trazos no cambia.
-  assert.deepEqual(posicionEnTrayecto(recorrido, en('02:01:30')), { x: 1, y: 0 });
+  assert.deepEqual(posicionEnTrayecto(recorrido, en('02:01:30')), { x: 1, y: 10 });
 });
 
 test('en los nodos, en las esperas y fuera del recorrido coincide con la posición por nodo', () => {
@@ -38,7 +39,7 @@ test('muestreada cada segundo nunca avanza más de lo que corresponde a su veloc
     assert.ok(actual.x >= anterior.x, `segundo ${s}: retrocedió`);
     anterior = actual;
   }
-  assert.deepEqual(anterior, { x: 4, y: 0 });
+  assert.deepEqual(anterior, { x: 4, y: 10 });
 });
 
 test('con giros sigue las aristas del camino: siempre queda sobre una calle', () => {

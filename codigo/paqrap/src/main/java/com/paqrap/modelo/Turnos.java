@@ -67,8 +67,6 @@ public final class Turnos {
     public static final double HORAS_UTILES_POR_TURNO = HORAS_POR_TURNO - HORAS_DE_REFRIGERIO;
 
     private static final long SEGUNDOS_POR_TURNO = HORAS_POR_TURNO * 3600L;
-    private static final long SEGUNDOS_HASTA_EL_REFRIGERIO =
-            Math.round((HORA_DE_INICIO + HORAS_HASTA_EL_REFRIGERIO) * 3600);
     private static final long NANOS_POR_HORA = 3_600_000_000_000L;
 
     private Turnos() {
@@ -78,10 +76,8 @@ public final class Turnos {
      * Instante en que la unidad termina una ocupación de la duración indicada, sumando el
      * refrigerio de cada turno que se cruce.
      *
-     * El cálculo se repite hasta estabilizarse porque el propio refrigerio alarga el intervalo y
-     * puede empujarlo dentro del turno siguiente, que trae otro refrigerio. Converge siempre:
-     * cada vuelta solo puede añadir cruces, y la cantidad de turnos que caben en un intervalo
-     * finito está acotada.
+     * Consume trabajo solo fuera de cada intervalo de refrigerio. También respeta una pausa
+     * que ya comenzó cuando se inicia o replanifica la ocupación.
      *
      * @param desde             instante en que arranca la ocupación.
      * @param horasDeOcupacion  tiempo de trabajo puro, sin refrigerios.
@@ -91,16 +87,22 @@ public final class Turnos {
             return desde;
         }
 
-        long cruces = 0;
-        while (true) {
-            LocalDateTime candidato = mas(
-                    desde, horasDeOcupacion + cruces * HORAS_DE_REFRIGERIO);
-            long observados = refrigeriosCruzados(desde, candidato);
-            if (observados == cruces) {
-                return candidato;
+        long restante = Math.round(horasDeOcupacion * NANOS_POR_HORA);
+        LocalDateTime actual = desde;
+        while (restante > 0) {
+            LocalDateTime inicio = refrigerioDelTurno(indiceDeTurno(actual));
+            LocalDateTime fin = mas(inicio, HORAS_DE_REFRIGERIO);
+            if (!actual.isBefore(inicio) && actual.isBefore(fin)) {
+                actual = fin; // Una replanificación dentro de la pausa no permite saltársela.
+                continue;
             }
-            cruces = observados;
+            if (!actual.isBefore(fin)) inicio = refrigerioDelTurno(indiceDeTurno(actual) + 1);
+            long trabajoHastaPausa = Duration.between(actual, inicio).toNanos();
+            if (restante <= trabajoHastaPausa) return actual.plusNanos(restante);
+            restante -= trabajoHastaPausa;
+            actual = mas(inicio, HORAS_DE_REFRIGERIO);
         }
+        return actual;
     }
 
     /** Cuánto refrigerio se come una ocupación, para informarlo por separado. */
@@ -109,15 +111,11 @@ public final class Turnos {
         return Duration.between(sinPausa, avanzar(desde, horasDeOcupacion));
     }
 
-    /** Refrigerios que caen dentro del intervalo (desde, hasta]. */
-    private static long refrigeriosCruzados(LocalDateTime desde, LocalDateTime hasta) {
-        return indiceDeRefrigerio(hasta) - indiceDeRefrigerio(desde);
-    }
-
-    /** Número del refrigerio ya pasado en ese instante, contado desde la época. */
-    private static long indiceDeRefrigerio(LocalDateTime instante) {
-        return Math.floorDiv(segundosDesdeLaEpoca(instante) - SEGUNDOS_HASTA_EL_REFRIGERIO,
-                SEGUNDOS_POR_TURNO);
+    /** Horas del día publicadas por la API para que el visualizador use la regla del motor. */
+    public static java.util.List<Integer> horasDeRefrigerio() {
+        return java.util.stream.IntStream.range(0, 3)
+                .map(i -> (int) ((HORA_DE_INICIO + HORAS_HASTA_EL_REFRIGERIO + i * HORAS_POR_TURNO) % 24))
+                .sorted().boxed().toList();
     }
 
     /** Instante en que el conductor del turno indicado se detiene a comer. */

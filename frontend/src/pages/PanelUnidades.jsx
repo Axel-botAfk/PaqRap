@@ -86,7 +86,7 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
     </div>
 
     <div className="unidades-rango" role="group" aria-label="Filtrar por distancia al destino">
-      <span>Filtro · distancia al destino</span>
+      <span>Distancia al destino</span>
       <div className="filtro-opciones">
         <button type="button" className={rangoKm === '' ? 'activo' : ''} aria-pressed={rangoKm === ''}
           onClick={() => setRangoKm('')}>Todas</button>

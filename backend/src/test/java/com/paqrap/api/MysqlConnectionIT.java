@@ -14,7 +14,7 @@ import java.sql.SQLException;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Ejecutar explícitamente con -Pmysql -Dtest=MysqlConnectionIT. Solo hace SELECT 1. */
-@SpringBootTest(properties = "spring.profiles.active=mysql")
+@SpringBootTest(properties = {"spring.profiles.active=mysql", "paqrap.operacion-diaria.automatica=false"})
 class MysqlConnectionIT {
     @Autowired DataSource dataSource;
 

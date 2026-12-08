@@ -53,7 +53,9 @@ public final class ApiModels {
     public record NodoPedidoRequest(@NotNull Integer x, @NotNull Integer y) { }
     public record NuevoPedidoRequest(@NotNull UUID solicitudId, @NotBlank String cliente,
             @NotNull @jakarta.validation.Valid NodoPedidoRequest destino, @NotNull Integer cantidad,
-            @NotNull Integer horasPlazo, @NotNull LocalDateTime fechaRegistro, UUID ejecucionId) { }
+            @NotNull Integer horasPlazo,
+            /** Opcional en la operación día a día: sin fecha, o con una pasada, se registra «ahora». */
+            LocalDateTime fechaRegistro, UUID ejecucionId) { }
 
     public record PedidoRegistradoVista(String id, String cliente, Coordenada destino,
             int cantidad, int horasPlazo, LocalDateTime fechaRegistro,
@@ -247,6 +249,17 @@ public final class ApiModels {
                                int stockInicial) { }
     public record BloqueoVista(LocalDateTime inicio, LocalDateTime fin,
                                List<Coordenada> nodos) { }
+    /**
+     * Archivo de pedidos sumado a una corrida activa. {@code ajustados}: líneas con recepción ya
+     * pasada que se registraron con la hora actual; {@code repetidos}: líneas que ya se habían
+     * cargado en esta corrida.
+     */
+    public record CargaEnCorridaVista(UUID ejecucionId, String periodo, int leidas, int registrados,
+                                      int ajustados, int repetidos, List<LineaRechazadaVista> errores,
+                                      int descartados, LocalDateTime primeraRecepcion,
+                                      LocalDateTime ultimaRecepcion, boolean persistente) { }
+    public record BloqueosCargadosVista(List<BloqueoVista> aceptados,
+                                        List<LineaRechazadaVista> rechazados) { }
     public record MapaDatosVista(List<AlmacenVista> almacenes,
                                  List<BloqueoVista> bloqueos) { }
 }

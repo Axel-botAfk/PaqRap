@@ -107,6 +107,8 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     }
 
     private final MapaBloqueos mapa;
+    /** Versión del mapa con la que se calcularon los recorridos guardados. */
+    private int versionDelMapa;
 
     /** Recorridos ya calculados, por ventana de bloqueo y origen; las ventanas viejas se sueltan. */
     private final Map<Integer, Map<Ubicacion, Recorrido>> recorridosPorVentana =
@@ -242,6 +244,12 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
 
     /** Recorrido desde un origen con la ciudad tal como está al salir. */
     private Recorrido recorridoDesde(Ubicacion origen, LocalDateTime instante) {
+        if (versionDelMapa != mapa.version()) {
+            // Se agregó un bloqueo en vivo: las ventanas se renumeraron y los caminos guardados
+            // pueden atravesar la calle recién cerrada.
+            recorridosPorVentana.clear();
+            versionDelMapa = mapa.version();
+        }
         int ventana = mapa.ventanaDe(instante);
         Map<Ubicacion, Recorrido> recorridosPorOrigen =
                 recorridosPorVentana.computeIfAbsent(ventana, clave -> new HashMap<>());

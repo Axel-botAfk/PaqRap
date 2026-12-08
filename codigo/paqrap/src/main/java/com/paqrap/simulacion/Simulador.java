@@ -158,9 +158,11 @@ public final class Simulador {
     private PlanAverias averias = PlanAverias.vacio();
     private final List<Averia> averiasRegistradasEnVivo = new ArrayList<>();
     private final List<Pedido> pedidosRegistradosEnVivo = new ArrayList<>();
+    private final List<com.paqrap.modelo.Bloqueo> bloqueosRegistradosEnVivo = new ArrayList<>();
     private final Set<String> pedidosEnVivoConocidos = new HashSet<>();
     private LocalDateTime recepcionDesde;
     private LocalDateTime recepcionHasta;
+    private boolean admiteRecepcionAtrasada;
     private boolean permiteEntregasParciales = true;
 
     /** Hasta dónde ya se revisaron las averías; evita aplicar dos veces la misma. */
@@ -274,16 +276,37 @@ public final class Simulador {
         averiasRegistradasEnVivo.add(Objects.requireNonNull(averia));
     }
 
+    /**
+     * Recibe un bloqueo durante la corrida. Se suma al mapa al empezar la vuelta siguiente, en el
+     * hilo que planifica, y esa misma planificación ya lo respeta: las unidades en camino se
+     * redirigen desde la esquina en que las encontró el corte.
+     *
+     * Requiere {@link #conEventosDeBloqueo(MapaBloqueos)} con el mismo mapa que usa el enrutador.
+     */
+    public synchronized void registrarBloqueoEnVivo(com.paqrap.modelo.Bloqueo bloqueo) {
+        bloqueosRegistradosEnVivo.add(Objects.requireNonNull(bloqueo));
+    }
+
     /** El límite avanza antes de calcular: nunca se modifica una ventana ya ejecutada. */
     public synchronized void habilitarPedidosEnVivo(LocalDateTime inicio, LocalDateTime fin) {
         recepcionDesde = inicio;
         recepcionHasta = fin;
     }
 
+    /**
+     * Admite pedidos con una recepción anterior al próximo corte, como en la operación día a día,
+     * donde el empleado registra «ahora» mientras el servidor ya calculó hasta unos segundos por
+     * delante. El pedido no reescribe lo ejecutado: entra a la cola en la vuelta siguiente y su
+     * plazo se cuenta desde la recepción registrada.
+     */
+    public synchronized void admitiendoRecepcionAtrasada() {
+        admiteRecepcionAtrasada = true;
+    }
+
     public synchronized void validarPedidoEnVivo(Pedido pedido) {
         if (recepcionDesde == null || recepcionHasta == null
                 || !recepcionDesde.isBefore(recepcionHasta)
-                || pedido.getFechaRegistro().isBefore(recepcionDesde)
+                || (!admiteRecepcionAtrasada && pedido.getFechaRegistro().isBefore(recepcionDesde))
                 || !pedido.getFechaRegistro().isBefore(recepcionHasta)) {
             throw new IllegalArgumentException("La recepción debe estar desde " + recepcionDesde
                     + " hasta antes de " + recepcionHasta + ". Use el próximo corte de la corrida.");
@@ -395,6 +418,10 @@ public final class Simulador {
 
             LocalDateTime corte;
             synchronized (this) {
+                if (!bloqueosRegistradosEnVivo.isEmpty()) {
+                    bloqueos.agregar(List.copyOf(bloqueosRegistradosEnVivo));
+                    bloqueosRegistradosEnVivo.clear();
+                }
                 if (!pedidosRegistradosEnVivo.isEmpty()) {
                     porLlegar.addAll(pedidosRegistradosEnVivo);
                     pedidosRegistradosEnVivo.clear();

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { numero } from '../formato.js';
+import { numero, fecha } from '../formato.js';
 import { comprobaciones, hayErrores, aRegistro, solicitudPedido, recepcionParaCorrida, PLAZOS } from '../pedidos.js';
 import { api } from '../services/api.js';
 
@@ -14,20 +14,27 @@ const VACIO = { cliente: '', x: '', y: '', cantidad: '', plazo: '36', recepcion:
  * El servidor confirma el alta y, si se elige una corrida activa, encola el pedido para su
  * próximo corte. El identificador de solicitud se conserva al reintentar tras un fallo de red.
  */
-export default function PedidoNuevo({ almacenes = [], ejecucion, alActualizarDatos = () => {} }) {
+/**
+ * Con `operacion` el alta va a la operación día a día: la fecha es opcional (vacía = ahora), una
+ * pasada se registra ahora y una futura queda en cola hasta su hora. Sin `operacion` se comporta
+ * como antes, para los datos de simulación.
+ */
+export default function PedidoNuevo({ almacenes = [], ejecucion, operacion = null, modoOperacion = false,
+  alActualizarDatos = () => {} }) {
   const [borrador, setBorrador] = useState(VACIO);
   const [registrados, setRegistrados] = useState([]);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
   const [enVivo, setEnVivo] = useState(true);
   const solicitudId = useRef(null);
-  const activa = ejecucion && ['EN_CURSO', 'PAUSADA'].includes(ejecucion.estado);
-  const corte = recepcionParaCorrida(ejecucion);
+  const activa = !modoOperacion && ejecucion && ['EN_CURSO', 'PAUSADA'].includes(ejecucion.estado);
+  const corte = modoOperacion ? '' : recepcionParaCorrida(ejecucion);
   useEffect(() => {
     if (activa && corte) setBorrador(previo => previo.recepcion ? previo : { ...previo, recepcion: corte });
   }, [activa, corte]);
-  const lista = useMemo(() => comprobaciones(borrador), [borrador]);
-  const bloqueado = hayErrores(lista);
+  const lista = useMemo(() => comprobaciones(borrador, { recepcionOpcional: modoOperacion }),
+    [borrador, modoOperacion]);
+  const bloqueado = hayErrores(lista) || (modoOperacion && !operacion);
 
   const campo = (clave, valor) => {
     solicitudId.current = null;
@@ -43,11 +50,15 @@ export default function PedidoNuevo({ almacenes = [], ejecucion, alActualizarDat
     setError('');
     try {
       const respuesta = await api.registrarPedido(solicitudPedido(borrador, solicitudId.current,
-        activa && enVivo ? ejecucion.id : null));
-      setRegistrados(previos => [{ ...borrador, ...respuesta, registro: aRegistro(borrador) },
+        modoOperacion ? operacion.id : activa && enVivo ? ejecucion.id : null));
+      const ajustado = modoOperacion && !!borrador.recepcion
+        && `${borrador.recepcion}:00` !== String(respuesta.fechaRegistro).slice(0, 19);
+      setRegistrados(previos => [{ ...borrador, ...respuesta, ajustado,
+        registro: aRegistro({ ...borrador, recepcion: respuesta.fechaRegistro }) },
         ...previos.filter(p => p.id !== respuesta.id)]);
       solicitudId.current = null;
-      setBorrador({ ...VACIO, recepcion: activa ? corte : '' });
+      // En la operación se conserva la hora elegida: así se cargan varios pedidos programados.
+      setBorrador({ ...VACIO, recepcion: modoOperacion ? borrador.recepcion : activa ? corte : '' });
       alActualizarDatos();
     } catch (e) { setError(e.message); }
     finally { setEnviando(false); }
@@ -58,10 +69,15 @@ export default function PedidoNuevo({ almacenes = [], ejecucion, alActualizarDat
       <header><h2>DATOS DEL PEDIDO</h2></header>
       <fieldset className="card-cuerpo" disabled={enviando} style={{ border: 0, margin: 0, minWidth: 0 }}>
         {error && <p role="alert" className="flota-mensaje flota-error">{error}</p>}
+        {modoOperacion && !operacion && <p role="alert" className="flota-mensaje flota-error">
+          No hay una operación activa en el servidor.</p>}
         {registrados.length > 0 && <p role="status" className="flota-mensaje">
           Pedido {registrados[0].id} confirmado por el servidor.
-          {registrados[0].ejecucionId ? ' Se incorporará a esta corrida desde el siguiente corte aplicable; la asignación depende del planificador.'
-            : ' Disponible para las siguientes corridas del periodo indicado.'}
+          {modoOperacion ? ` Recepción: ${fecha(registrados[0].fechaRegistro)}.`
+            + (registrados[0].ajustado ? ' La hora indicada ya había pasado: se registró con la hora actual.' : '')
+            + ' Entra al plan en el corte que alcance su recepción (cada 20 s).'
+            : registrados[0].ejecucionId ? ' Se incorporará a esta corrida desde el siguiente corte aplicable; la asignación depende del planificador.'
+              : ' Disponible para las siguientes corridas del periodo indicado.'}
           {!registrados[0].persistente && ' Solo en memoria: se perderá al reiniciar el servidor.'}
         </p>}
         {activa && <div className="field"><label><input type="checkbox" checked={enVivo}
@@ -92,9 +108,13 @@ export default function PedidoNuevo({ almacenes = [], ejecucion, alActualizarDat
             </select></div>
         </div>
 
-        <div className="field"><label htmlFor="p-recep">Fecha y hora de recepción</label>
+        <div className="field"><label htmlFor="p-recep">Fecha y hora de recepción{modoOperacion ? ' (opcional)' : ''}</label>
           <input id="p-recep" className="input" type="datetime-local" value={borrador.recepcion}
             onChange={e => campo('recepcion', e.target.value)} />
+          {modoOperacion && <p className="nota">Vacía: se registra con la hora actual. Una hora futura
+            queda en cola hasta esa hora; una ya pasada se registra ahora.
+            {borrador.recepcion && <button type="button" className="enlace-fila"
+              onClick={() => campo('recepcion', '')}>Usar la hora actual</button>}</p>}
           {activa && <button type="button" className="enlace-fila" onClick={() => campo('recepcion', corte)}>
             Usar próximo corte publicado ({corte.replace('T', ' ')})</button>}</div>
 

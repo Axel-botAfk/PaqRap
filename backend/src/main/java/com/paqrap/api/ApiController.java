@@ -141,6 +141,10 @@ class ApiController {
     @GetMapping("/datos/periodos/{aaaamm}")
     PeriodoVista periodo(@PathVariable String aaaamm) { return datos.periodo(aaaamm); }
 
+    /** Almacenes sin depender de un mes del catálogo: los usa la operación día a día. */
+    @GetMapping("/datos/almacenes")
+    List<ApiModels.AlmacenVista> almacenes() { return datos.almacenes().stream().map(Vistas::almacen).toList(); }
+
     @GetMapping("/datos/mapa/{aaaamm}")
     MapaDatosVista mapa(@PathVariable String aaaamm) { return datos.mapa(aaaamm); }
 
@@ -191,6 +195,25 @@ class ApiController {
 
     @GetMapping("/ejecuciones/{id}/inventario")
     InventarioVista inventario(@PathVariable UUID id) { return ejecuciones.inventario(id); }
+
+    /** Archivo de ventas del curso sumado a una corrida activa (la operación día a día). */
+    @PostMapping(value = "/ejecuciones/{id}/pedidos", consumes = "text/plain")
+    ResponseEntity<ApiModels.CargaEnCorridaVista> cargarPedidos(@PathVariable UUID id,
+            @RequestParam(required = false) String nombre, @RequestBody String contenido) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ejecuciones.cargarPedidos(id, nombre, contenido, pedidos));
+    }
+
+    /** Bloqueos del curso sumados a una corrida activa; rigen desde el siguiente corte. */
+    @PostMapping(value = "/ejecuciones/{id}/bloqueos", consumes = "text/plain")
+    ResponseEntity<ApiModels.BloqueosCargadosVista> registrarBloqueos(@PathVariable UUID id,
+            @RequestParam(required = false) String nombre, @RequestBody String contenido) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(ejecuciones.registrarBloqueos(id, nombre, contenido));
+    }
+
+    @GetMapping("/ejecuciones/{id}/bloqueos")
+    List<ApiModels.BloqueoVista> bloqueos(@PathVariable UUID id) { return ejecuciones.bloqueos(id); }
 
     @GetMapping("/ejecuciones/{id}/averias")
     List<AveriaVista> averias(@PathVariable UUID id) { return ejecuciones.averias(id); }

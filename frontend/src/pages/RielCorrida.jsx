@@ -5,10 +5,11 @@ import PanelUmbrales from './PanelUmbrales.jsx';
 import PanelAlmacenes from './PanelAlmacenes.jsx';
 import PanelRendimiento from './PanelRendimiento.jsx';
 import ControlesCorrida from '../components/ControlesCorrida.jsx';
+import PanelOperacion from './PanelOperacion.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import { controlesDeCorrida } from '../controlesCorrida.js';
 import { UMBRALES_POR_OMISION } from '../umbrales.js';
-import { fecha, numero, decimal, minutos, textoRitmo, ritmoConfigurado, colorDeRuta, VELOCIDADES_DIA_A_DIA,
+import { fecha, numero, decimal, minutos, textoRitmo, ritmoConfigurado, colorDeRuta,
   tipoVehiculo, tipoAveria as etiquetaTipoAveria, estadoAveria } from '../formato.js';
 
 const NOMBRE_ESCENARIO = { OPERACION_DIARIA: 'Operación diaria', PERIODO_5_DIAS: 'Simulación 5 días',
@@ -51,79 +52,73 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   }), { km: 0, costo: 0 });
 
   return <>
-    <ControlesCorrida key={ejecucion?.id || 'sin-corrida'} ejecucion={ejecucion} ocupado={ocupado}
-      alControlar={cfg.alControlar} progreso={progreso} />
-    {sinCorridaEnVivo && !preparandoNueva && cfg.corridasActivas?.length > 0 &&
-      <div className="corridas-activas" role="region" aria-label="Elegir corrida activa">
-        <label htmlFor="corrida-activa">{cfg.corridasActivas.length === 1
-          ? 'Hay una corrida activa iniciada desde otro dispositivo o escenario:'
-          : 'Hay varias corridas activas. Elige cuál visualizar:'}</label>
-        <div className="row">
-          <select id="corrida-activa" className="input" value={corridaElegida}
-            onChange={evento => setCorridaElegida(evento.target.value)}>
-            <option value="">Seleccionar corrida</option>
-            {cfg.corridasActivas.map(corrida => <option key={corrida.id} value={corrida.id}>
-              {NOMBRE_ESCENARIO[corrida.escenario] || corrida.escenario} · {fecha(corrida.inicio)} · {corrida.estado === 'PAUSADA' ? 'Pausada'
-                : corrida.estado === 'PENDIENTE' ? 'Preparando' : 'En curso'} · {corrida.id.slice(0, 8)}
-            </option>)}
-          </select>
-          <button type="button" className="btn" disabled={ocupado || !cfg.corridasActivas.some(c => c.id === corridaElegida)}
-            onClick={() => cfg.alElegirCorrida(corridaElegida)}>Abrir</button>
-        </div>
-        <button type="button" className="corrida-nueva-enlace"
-          onClick={cfg.alPrepararNueva}>Iniciar una corrida independiente</button>
-      </div>}
-    <Acordeon titulo="Configuración de la corrida">
-      <form onSubmit={cfg.alIniciar}>
-        {/* El periodo sale de la fecha: elegir el mes aparte era pedir dos veces lo mismo. */}
-        <div className="row">
-          <div className="field"><label htmlFor="c-dia">Fecha inicial</label>
-            <input id="c-dia" className="input" name="dia" type="date" value={dia} required
-              disabled={bloquearConfiguracion || ocupado}
-              min={limites.desde} max={limites.hasta}
-              onChange={e => cfg.setDia(e.target.value)} /></div>
-          <div className="field"><label htmlFor="c-hora">Hora inicial</label>
-            <input id="c-hora" className="input" name="hora" type="time" value={hora} required
-              disabled={bloquearConfiguracion || ocupado}
-              onChange={e => cfg.setHora(e.target.value)} /></div>
-        </div>
-
-        {escenario === 'OPERACION_DIARIA' && <>
+    {escenario === 'OPERACION_DIARIA'
+      ? <PanelOperacion ejecucion={ejecucion} ocupado={ocupado} aviso={aviso}
+        bloqueos={cfg.bloqueosOperacion} alCargarBloqueos={cfg.alCargarBloqueos}
+        alReiniciar={cfg.alReiniciarOperacion} />
+      : <>
+      <ControlesCorrida key={ejecucion?.id || 'sin-corrida'} ejecucion={ejecucion} ocupado={ocupado}
+        alControlar={cfg.alControlar} progreso={progreso} />
+      {sinCorridaEnVivo && !preparandoNueva && cfg.corridasActivas?.length > 0 &&
+        <div className="corridas-activas" role="region" aria-label="Elegir corrida activa">
+          <label htmlFor="corrida-activa">{cfg.corridasActivas.length === 1
+            ? 'Hay una corrida activa iniciada desde otro dispositivo o escenario:'
+            : 'Hay varias corridas activas. Elige cuál visualizar:'}</label>
+          <div className="row">
+            <select id="corrida-activa" className="input" value={corridaElegida}
+              onChange={evento => setCorridaElegida(evento.target.value)}>
+              <option value="">Seleccionar corrida</option>
+              {cfg.corridasActivas.map(corrida => <option key={corrida.id} value={corrida.id}>
+                {NOMBRE_ESCENARIO[corrida.escenario] || corrida.escenario} · {fecha(corrida.inicio)} · {corrida.estado === 'PAUSADA' ? 'Pausada'
+                  : corrida.estado === 'PENDIENTE' ? 'Preparando' : 'En curso'} · {corrida.id.slice(0, 8)}
+              </option>)}
+            </select>
+            <button type="button" className="btn" disabled={ocupado || !cfg.corridasActivas.some(c => c.id === corridaElegida)}
+              onClick={() => cfg.alElegirCorrida(corridaElegida)}>Abrir</button>
+          </div>
           <button type="button" className="corrida-nueva-enlace"
-            disabled={bloquearConfiguracion || ocupado || !cfg.ahoraDisponible}
-            title={cfg.ahoraDisponible ? undefined : 'No hay datos cargados para el mes actual.'}
-            onClick={cfg.alUsarAhora}></button>
-          <div className="field"><label htmlFor="c-ritmo">Ritmo de la jornada</label>
-            <select id="c-ritmo" className="input" value={cfg.velocidadDiaria}
-              disabled={bloquearConfiguracion || ocupado}
-              onChange={e => cfg.setVelocidadDiaria(Number(e.target.value))}>
-              {VELOCIDADES_DIA_A_DIA.map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
-            </select></div>
-        </>}
-
-        {escenario === 'COLAPSO' && <div className="field"><label htmlFor="c-hor">Horizonte máximo (días)</label>
-          <input id="c-hor" className="input" type="number" min="1" max="60" value={horizonte} required
-            disabled={bloquearConfiguracion || ocupado}
-            onChange={e => cfg.setHorizonte(e.target.value)} /></div>}
-
-        {ejecucion && !preparandoNueva && <button type="button" className="corrida-nueva-enlace"
-          onClick={cfg.alPrepararNueva}>Preparar otra corrida independiente</button>}
-        {preparandoNueva && <button type="button" className="corrida-nueva-enlace"
-          onClick={cfg.alCancelarNueva}>Cancelar nueva corrida</button>}
-        {(!activa || preparandoNueva) && <div className="acciones">
-          <button className="btn btn-primary" type="submit"
-            disabled={ocupado || !limites.desde || !puedeIniciar}>
-            {ocupado ? 'Procesando…' : preparandoNueva ? '▶ Iniciar corrida independiente'
-              : ejecucion ? '▶ Iniciar nueva corrida' : '▶ Iniciar'}</button>
+            onClick={cfg.alPrepararNueva}>Iniciar una corrida independiente</button>
         </div>}
+      <Acordeon titulo="Configuración de la corrida">
+        <form onSubmit={cfg.alIniciar}>
+          {/* El periodo sale de la fecha: elegir el mes aparte era pedir dos veces lo mismo. */}
+          <div className="row">
+            <div className="field"><label htmlFor="c-dia">Fecha inicial</label>
+              <input id="c-dia" className="input" name="dia" type="date" value={dia} required
+                disabled={bloquearConfiguracion || ocupado}
+                min={limites.desde} max={limites.hasta}
+                onChange={e => cfg.setDia(e.target.value)} /></div>
+            <div className="field"><label htmlFor="c-hora">Hora inicial</label>
+              <input id="c-hora" className="input" name="hora" type="time" value={hora} required
+                disabled={bloquearConfiguracion || ocupado}
+                onChange={e => cfg.setHora(e.target.value)} /></div>
+          </div>
 
-        {ejecucion?.ritmo && <>
-          <p className="nota">{textoRitmo(ejecucion.ritmo)}</p>
-        </>}
-        {aviso && <p className={`nota nota-aviso ${aviso === 'Conexión en vivo activa.' ? 'nota-conexion-activa' : ''}`}
-          role="status">{aviso}</p>}
-      </form>
-    </Acordeon>
+
+          {escenario === 'COLAPSO' && <div className="field"><label htmlFor="c-hor">Horizonte máximo (días)</label>
+            <input id="c-hor" className="input" type="number" min="1" max="60" value={horizonte} required
+              disabled={bloquearConfiguracion || ocupado}
+              onChange={e => cfg.setHorizonte(e.target.value)} /></div>}
+
+          {ejecucion && !preparandoNueva && <button type="button" className="corrida-nueva-enlace"
+            onClick={cfg.alPrepararNueva}>Preparar otra corrida independiente</button>}
+          {preparandoNueva && <button type="button" className="corrida-nueva-enlace"
+            onClick={cfg.alCancelarNueva}>Cancelar nueva corrida</button>}
+          {(!activa || preparandoNueva) && <div className="acciones">
+            <button className="btn btn-primary" type="submit"
+              disabled={ocupado || !limites.desde || !puedeIniciar}>
+              {ocupado ? 'Procesando…' : preparandoNueva ? '▶ Iniciar corrida independiente'
+                : ejecucion ? '▶ Iniciar nueva corrida' : '▶ Iniciar'}</button>
+          </div>}
+
+          {ejecucion?.ritmo && <>
+            <p className="nota">{textoRitmo(ejecucion.ritmo)}</p>
+          </>}
+          {aviso && <p className={`nota nota-aviso ${aviso === 'Conexión en vivo activa.' ? 'nota-conexion-activa' : ''}`}
+            role="status">{aviso}</p>}
+        </form>
+      </Acordeon>
+      </>}
 
     {!soloConfiguracion && <>
     <Acordeon titulo={<><IconoUI nombre="ruta" size={17}

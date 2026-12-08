@@ -32,18 +32,45 @@ public final class MapaBloqueos {
     /** Ventana anterior al primer bloqueo del archivo: no hay ningún nodo cerrado. */
     public static final int VENTANA_SIN_BLOQUEOS = -1;
 
-    private final List<Bloqueo> bloqueos;
-    private final List<LocalDateTime> instantesDeCambio;
+    private List<Bloqueo> bloqueos;
+    private List<LocalDateTime> instantesDeCambio;
     private final Map<Integer, Set<Ubicacion>> nodosPorVentana = new HashMap<>();
+    private int version;
 
     public MapaBloqueos(List<Bloqueo> bloqueos) {
-        this.bloqueos = List.copyOf(bloqueos);
+        indexar(List.copyOf(bloqueos));
+    }
 
+    /**
+     * Suma bloqueos con la operación en marcha, como el que registra un empleado en la operación
+     * día a día. Los números de ventana cambian, así que se descartan los nodos calculados y la
+     * versión avanza para que el enrutador suelte sus recorridos guardados.
+     *
+     * Debe llamarse desde el mismo hilo que planifica y ejecuta: el mapa no es concurrente.
+     */
+    public void agregar(List<Bloqueo> nuevos) {
+        if (nuevos.isEmpty()) {
+            return;
+        }
+        List<Bloqueo> todos = new ArrayList<>(bloqueos);
+        todos.addAll(nuevos);
+        indexar(List.copyOf(todos));
+        nodosPorVentana.clear();
+        version++;
+    }
+
+    /** Cambia cada vez que se agregan bloqueos; sirve para invalidar cachés derivadas. */
+    public int version() {
+        return version;
+    }
+
+    private void indexar(List<Bloqueo> lista) {
         TreeSet<LocalDateTime> cambios = new TreeSet<>();
-        for (Bloqueo bloqueo : this.bloqueos) {
+        for (Bloqueo bloqueo : lista) {
             cambios.add(bloqueo.inicio());
             cambios.add(bloqueo.fin());
         }
+        this.bloqueos = lista;
         this.instantesDeCambio = List.copyOf(new ArrayList<>(cambios));
     }
 

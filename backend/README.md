@@ -47,6 +47,10 @@ resultados **todavía no** se persisten.
 | `POST /api/ejecuciones/{id}/cancelar` | Detiene la corrida (estado `CANCELADA`). |
 | `POST /api/ejecuciones/{id}/pausar` | Congela el ritmo; estado `PAUSADA`. |
 | `POST /api/ejecuciones/{id}/reanudar` | Retoma la ventana donde quedó; estado `EN_CURSO`. |
+| `POST /api/ejecuciones/{id}/pedidos?nombre=…` | Archivo de pedidos en formato del curso (`text/plain`) que entra a una corrida activa; devuelve leídas, registradas, ajustadas, repetidas y errores por línea. |
+| `POST /api/ejecuciones/{id}/bloqueos?nombre=…` | Bloqueos en formato del curso (`text/plain`) aplicados desde el siguiente corte; 202. |
+| `GET /api/ejecuciones/{id}/bloqueos` | Bloqueos registrados en vivo en esa corrida. |
+| `GET /api/datos/almacenes` | Almacenes de la ciudad, sin depender de un mes del catálogo. |
 | `GET /api/datos/ventas` | Meses de ventas cargados desde la pantalla. |
 | `POST /api/datos/ventas?periodo=aaaamm&nombre=…` | Carga masiva del archivo mensual (cuerpo `text/plain`, hasta 4 MB); reemplaza los pedidos de ese mes. |
 | `DELETE /api/datos/ventas/{aaaamm}` | Quita la carga y vuelve a los datos originales del mes. |
@@ -59,11 +63,28 @@ resultados **todavía no** se persisten.
 | `GET /api/ejecuciones/{id}/eventos?desde=N` | Hechos de la operación: `AVERIA_REGISTRADA`, `AVERIA_APLICADA`, `REPLANIFICACION` (pedido, unidad anterior y nueva o por planificar) y `COLAPSO`. |
 | `WS /ws/ejecuciones/{id}` | Instantanea inicial y eventos posteriores. |
 
-Ejemplo de cuerpo para operacion diaria:
+## Operación día a día
 
-```json
-{"escenario":"OPERACION_DIARIA","algoritmo":"GRASP","inicio":"2026-09-01T00:00:00","semilla":20260901}
-```
+No es una simulación ni se configura: el servidor la abre sola al arrancar
+(`paqrap.operacion-diaria.automatica`, variable `PAQRAP_OPERACION_AUTOMATICA`, por
+defecto `true`). Corre a tiempo real (K = 1) con cortes cada 20 s (Sa = Sc = 20 s),
+empieza en el siguiente múltiplo de 20 s de la hora de `paqrap.zona-horaria`
+(`PAQRAP_ZONA_HORARIA`, por defecto `America/Lima`) y usa Búsqueda Tabú.
+
+- Arranca **limpia**: sin ventas del catálogo, sin bloqueos del archivo mensual y sin
+  mantenimiento preventivo. Solo planifica lo que se registre mientras corre.
+- `POST /api/ejecuciones` con `OPERACION_DIARIA` devuelve 409 `OPERACION_AUTOMATICA`;
+  pausar y reanudar devuelven 409 `OPERACION_SIN_PAUSA`.
+- La corrida abierta aparece en `GET /api/ejecuciones/activas?escenario=OPERACION_DIARIA`.
+  `cancelar` la cierra y abre otra limpia en el acto («Reiniciar operación»).
+- Pedidos: `POST /api/datos/pedidos` con `ejecucionId` de la operación, o el archivo por
+  `POST /api/ejecuciones/{id}/pedidos`. La recepción efectiva es max(fecha, ahora): sin
+  fecha o con fecha pasada, entra ahora (se informa como ajustada); con fecha futura,
+  entra en el corte de ese minuto. Reenviar el mismo archivo no duplica pedidos.
+- Bloqueos: `POST /api/ejecuciones/{id}/bloqueos`; el mes sale del nombre
+  (`bloqueo.2612.txt` o `aaaamm`) y se rechazan líneas ya vencidas o fuera de la ciudad.
+- Los pedidos se guardan en `pedidos.aaaamm.txt` como las altas individuales; la corrida
+  vive en memoria: recargar la página no la pierde, reiniciar el backend sí (se abre otra).
 
 Alta individual (`POST /api/datos/pedidos`, JSON):
 
@@ -72,8 +93,9 @@ Alta individual (`POST /api/datos/pedidos`, JSON):
 ```
 
 La GUI genera una clave por alta y la conserva al reintentar; reutilizarla para datos diferentes
-devuelve 409. Con `ejecucionId`, la fecha debe quedar desde el siguiente corte no procesado hasta
-antes del fin de la corrida: no se reescribe el pasado. El pedido se encola, participa en el plan
+devuelve 409. Con `ejecucionId` de una simulación, la fecha debe quedar desde el siguiente corte no
+procesado hasta antes del fin de la corrida: no se reescribe el pasado. En la operación
+día a día `fechaRegistro` es opcional (ver arriba). El pedido se encola, participa en el plan
 posterior y genera `PEDIDO_REGISTRADO`; la aceptación no garantiza su asignación o entrega.
 El mismo pedido queda disponible en futuras corridas, sumado a las ventas del periodo.
 
@@ -126,7 +148,7 @@ certifica la entrega de cada pedido.
 La corrida se publica por ventanas: cada `Sa` segundos reales sale una
 ventana de unos `Sc` minutos simulados (`K = Sc / Sa`). El simulador conserva
 su propia cadencia de replanificación (latido de 30 min, mínimo de 15 y cortes
-por llegadas, bloqueos y averías), así que **el ritmo no cambia ninguna
+por llegadas, bloqueos y averías; en la operación día a día, latido de 20 s), así que **el ritmo no cambia ninguna
 decisión**: solo decide cuándo se publica. El backend junta las iteraciones
 hasta cruzar el siguiente límite de una grilla fija de `Sc`, publica la
 ventana entera (planes, recorridos, posiciones e inventario) y espera n × Sa
@@ -136,7 +158,7 @@ el cálculo. Así la duración total es N × Sa.
 | Escenario | Por defecto | Campos opcionales |
 | --- | --- | --- |
 | `PERIODO_5_DIAS` | 40 min reales: 120 ventanas de 1 h cada 20 s | `duracionObjetivoMin` (30 a 60) o `minutosPorVentana` + `segundosPorVentana` (el total debe quedar entre 30 y 60 min) |
-| `OPERACION_DIARIA` | 60×: 20 min simulados cada 20 s (24 min el día) | `velocidad` 1, 10, 60 o 240 (1 = tiempo real) |
+| `OPERACION_DIARIA` | Tiempo real: 20 s simulados cada 20 s, replanificación en cada corte | Ninguno: se abre sola |
 | `COLAPSO` | 2 h simuladas cada 10 s (30 días ≤ 1 h); se corta en el primer pedido vencido | `minutosPorVentana`, `segundosPorVentana` |
 
 `ejecucion.ritmo` trae `saMs`, `minutosPorVentana`, `ventana`/`ventanas`,

@@ -35,7 +35,7 @@ export function solicitudPedido(borrador, solicitudId, ejecucionId = null) {
   return { solicitudId, cliente: borrador.cliente.trim(),
     destino: { x: Number(borrador.x), y: Number(borrador.y) },
     cantidad: Number(borrador.cantidad), horasPlazo: Number(borrador.plazo),
-    fechaRegistro: borrador.recepcion, ejecucionId };
+    fechaRegistro: borrador.recepcion || null, ejecucionId };
 }
 
 export function recepcionParaCorrida(ejecucion) {
@@ -63,7 +63,11 @@ export function enLaReticula(x, y) {
  */
 const vacio = valor => valor === '' || valor === null || valor === undefined;
 
-export function comprobaciones(borrador) {
+/**
+ * `recepcionOpcional`: en la operación día a día la fecha puede quedar vacía y el servidor
+ * registra el pedido con la hora actual.
+ */
+export function comprobaciones(borrador, { recepcionOpcional = false } = {}) {
   const { cliente = '', x = '', y = '', cantidad = '', plazo = '', recepcion = '' } = borrador || {};
   const nx = Number(x);
   const ny = Number(y);
@@ -98,9 +102,11 @@ export function comprobaciones(borrador) {
     ? { clave: 'plazo', nivel: 'ok', texto: horas === 36 ? 'Plazo regular de 36 h.' : `Plazo priorizado de ${horas} h.` }
     : { clave: 'plazo', nivel: 'error', texto: `El plazo debe ser uno de ${PLAZOS.join(', ')} horas.` });
 
-  lista.push(fechaPedidoValida(recepcion)
-    ? { clave: 'recepcion', nivel: 'ok', texto: 'Fecha y hora de recepción registradas.' }
-    : { clave: 'recepcion', nivel: 'error', texto: 'Falta una fecha y hora de recepción válida.' });
+  lista.push(recepcionOpcional && vacio(recepcion)
+    ? { clave: 'recepcion', nivel: 'ok', texto: 'Sin fecha: se registra con la hora actual.' }
+    : fechaPedidoValida(recepcion)
+      ? { clave: 'recepcion', nivel: 'ok', texto: 'Fecha y hora de recepción registradas.' }
+      : { clave: 'recepcion', nivel: 'error', texto: 'Falta una fecha y hora de recepción válida.' });
 
   return lista;
 }

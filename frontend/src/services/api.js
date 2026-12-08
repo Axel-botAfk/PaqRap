@@ -82,6 +82,17 @@ export const api = {
   }),
   eliminarUnidad: (id) => solicitud(`/api/flota/unidades/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   restablecerFlota: () => solicitud('/api/flota/restablecer', { method: 'POST' }),
+  almacenes: () => solicitud('/api/datos/almacenes'),
+  // Archivo del curso sumado a la corrida activa (operación día a día); no reemplaza el mes.
+  cargarPedidosEnCorrida: (id, nombre, contenido) => solicitud(
+    `/api/ejecuciones/${encodeURIComponent(id)}/pedidos?nombre=${encodeURIComponent(nombre || '')}`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: contenido
+    }),
+  bloqueos: (id) => solicitud(`/api/ejecuciones/${encodeURIComponent(id)}/bloqueos`),
+  registrarBloqueos: (id, nombre, contenido) => solicitud(
+    `/api/ejecuciones/${encodeURIComponent(id)}/bloqueos?nombre=${encodeURIComponent(nombre || '')}`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: contenido
+    }),
   eventos: (id, desde = 0) => solicitud(
     `/api/ejecuciones/${encodeURIComponent(id)}/eventos?desde=${encodeURIComponent(desde)}`)
 };

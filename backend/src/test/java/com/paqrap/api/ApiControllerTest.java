@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "paqrap.operacion-diaria.automatica=false")
 @AutoConfigureMockMvc
 class ApiControllerTest {
     @Autowired MockMvc mvc;
@@ -95,9 +95,18 @@ class ApiControllerTest {
     void rechazaPausaFueraDeClaseValida() throws Exception {
         mvc.perform(post("/api/ejecuciones")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"escenario\":\"OPERACION_DIARIA\",\"algoritmo\":\"GRASP\",\"inicio\":\"2026-09-01T00:00:00\",\"pausaMs\":501}"))
+                .content("{\"escenario\":\"PERIODO_5_DIAS\",\"algoritmo\":\"GRASP\",\"inicio\":\"2026-09-01T00:00:00\",\"pausaMs\":501}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("PAUSA_INVALIDA"));
+    }
+
+    @Test
+    void laOperacionDiariaNoSeConfiguraNiSeInicia() throws Exception {
+        mvc.perform(post("/api/ejecuciones")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"escenario\":\"OPERACION_DIARIA\",\"algoritmo\":\"GRASP\",\"inicio\":\"2026-09-01T00:00:00\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("OPERACION_AUTOMATICA"));
     }
 
     @Test

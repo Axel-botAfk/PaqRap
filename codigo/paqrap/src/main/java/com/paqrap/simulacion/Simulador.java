@@ -761,12 +761,11 @@ public final class Simulador {
             String id = unidad.getId();
             if (comprometidos.contains(id) || !unidad.getEstado().admiteAsignacion()) {
                 destinos.remove(id);
-                if (!unidad.getEstado().admiteAsignacion()) trasEntrega.remove(id);
                 continue;
             }
             if (!trasEntrega.contains(id) && !destinos.containsKey(id)) continue;
             LocalDateTime salida = Evaluador.libreDesde(unidad, reloj);
-            if (!salida.isBefore(corte)) continue;
+            if (!salida.isBefore(corte) || mantenimiento.enMantenimiento(id, salida)) continue;
             Almacen destino = destinos.get(id);
             if (destino != null && (!Double.isFinite(recorrido(
                     unidad.getUbicacion(), destino.getUbicacion(), salida, unidad))
@@ -792,9 +791,9 @@ public final class Simulador {
             acumulado.sumar(avance.kilometros(), unidad.getCostoPorKm());
             int carga = unidad.getCargaABordo();
             List<Trayecto.Paso> pasos = new ArrayList<>();
-            pasos.add(new Trayecto.Paso(unidad.getUbicacion(), salida, Trayecto.Hito.RETORNO, null, carga));
+            pasos.add(new Trayecto.Paso(unidad.getUbicacion(), salida, Trayecto.Hito.INICIO_RETORNO, null, carga));
             pasos.add(new Trayecto.Paso(avance.posicion(), avance.instante(),
-                    avance.llego() ? Trayecto.Hito.ALMACEN : Trayecto.Hito.RETORNO, null, carga));
+                avance.llego() ? Trayecto.Hito.FIN_RETORNO : Trayecto.Hito.CORTE, null, carga));
             // La entrega y el retorno pueden ocurrir en la misma ventana. Publicar un solo
             // trayecto por unidad conserva ambos tramos al preparar la animacion del mapa.
             int indicePrevio = -1;

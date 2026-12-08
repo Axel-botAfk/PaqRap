@@ -401,6 +401,7 @@ final class EjecucionesService {
             List<Vehiculo> flota = ejecucion.flota;
             List<Almacen> almacenesBase = datos.almacenes();
             Map<String, Almacen> origenes = new LinkedHashMap<>();
+            Map<String, String> retornosActivos = new HashMap<>();
             for (Vehiculo v : flota) almacenesBase.stream()
                     .filter(a -> a.getUbicacion().equals(v.getUbicacion())).findFirst()
                     .ifPresent(a -> origenes.put(v.getId(), a));
@@ -462,19 +463,29 @@ final class EjecucionesService {
                     }
 
                     @Override
+                    public void alRetornos(Map<String, String> destinos) {
+                        retornosActivos.clear();
+                        retornosActivos.putAll(destinos);
+                    }
+
+                    @Override
                     public void alAvanzar(LocalDateTime reloj, List<Vehiculo> vehiculos) {
                         Ventana ventana = ejecucion.ventanaEnCurso;
                         if (ventana.desde == null) ventana.desde = ejecucion.ventanaHasta;
                         for (TrayectoVista trayecto : ventana.trayectosIteracion) {
                             for (var paso : trayecto.pasos()) {
-                                if (!paso.hito().equals("CARGA") || paso.instante().isAfter(reloj)) continue;
+                                if ((!paso.hito().equals("CARGA") && !paso.hito().equals("ALMACEN"))
+                                        || paso.instante().isAfter(reloj)) continue;
                                 almacenesBase.stream().filter(a ->
                                         Vistas.coordenada(a.getUbicacion()).equals(paso.ubicacion()))
                                         .findFirst().ifPresent(a -> origenes.put(trayecto.vehiculoId(), a));
                             }
                         }
                         List<VehiculoVista> posiciones = vehiculos.stream().map(v -> {
-                            var origen = origenes.get(v.getId());
+                            String retornoId = retornosActivos.get(v.getId());
+                            var origen = retornoId == null ? origenes.get(v.getId())
+                                    : almacenesBase.stream().filter(a -> a.getId().equals(retornoId))
+                                            .findFirst().orElse(null);
                             Double minutos = null;
                             Double kmOrigen = null;
                             if (origen != null && v.getEstado() != EstadoVehiculo.AVERIADO
@@ -487,7 +498,7 @@ final class EjecucionesService {
                             var base = Vistas.vehiculo(v);
                             return new VehiculoVista(base.id(), base.tipo(), base.ubicacion(), base.estado(),
                                     base.capacidad(), base.cargaAbordo(), origen == null ? null : origen.getId(), minutos,
-                                    kmOrigen, kmRecorridos.get(v.getId()));
+                                    kmOrigen, kmRecorridos.get(v.getId()), retornoId, retornoId != null);
                         }).toList();
                         if (ventana.relojPlan != null) {
                             ventana.planes.add(new PlanVista(-1, ventana.relojPlan, ventana.rutas,

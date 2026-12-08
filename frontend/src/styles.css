@@ -289,53 +289,57 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: absolute; z-index: 23; pointer-events: none;
   transform: translate(14px, 14px); max-width: 260px;
   background: var(--ink); color: #fff;
-  border-radius: 8px; padding: 8px 11px;
+  border-radius: 8px; padding: 6px;
   box-shadow: var(--sombra);
   display: grid; gap: 2px;
 }
 .mapa-tip b { font: 800 11.5px Archivo; letter-spacing: .02em; }
 .mapa-tip span { font-size: 11px; color: rgba(255, 255, 255, .8); line-height: 1.45; }
-.mapa-tip-grupo { background: rgba(0, 0, 0, .86); }
-.mapa-tip-grupo > b { font-size: 10.2px; }
+.mapa-tip-grupo { max-width: min(220px, calc(100% - 16px)); transform: none; background: rgba(0, 0, 0, .65); }
+.mapa-tip-grupo > b { font-size: 10px; }
 .mapa-tip-grupo > span { font-size: 9.7px; }
 .mapa-tip-fija { transform: none; pointer-events: auto; width: min(300px, calc(100% - 20px)); max-width: none; max-height: min(340px, calc(100% - 20px)); overflow-y: auto; }
+.mapa-tip-grupo.mapa-tip-fija { width: min(220px, calc(100% - 20px)); max-width: 220px; }
 .mapa-tip-fija button { justify-self: end; position: sticky; top: 0; border: 0; background: var(--ink); color: #fff; cursor: pointer; font-size: 17px; line-height: 1; }
 .mapa-tip-vehiculo {
   box-sizing: border-box; display: block; transform: none;
-  width: min(300px, calc(100% - 16px)); max-width: none;
+  width: min(240px, calc(100% - 16px)); max-width: 240px;
   max-height: calc(100% - 16px); overflow: visible;
-  padding: 11px 13px; border: 1px solid #404650; border-radius: 12px;
-  background: rgba(0, 0, 0, .86); color: #fff;
+  padding: 6px; border: 1px solid #404650; border-radius: 12px;
+  background: rgba(0, 0, 0, .65); color: #fff;
   box-shadow: 0 12px 28px rgba(10, 20, 36, .24);
   font-family: Archivo, sans-serif;
 }
 .mapa-tip-almacen {
   box-sizing: border-box; display: block; transform: none;
-  width: min(330px, calc(100% - 16px)); max-width: none;
+  width: min(260px, calc(100% - 16px)); max-width: 260px;
   max-height: calc(100% - 16px); overflow: visible;
-  padding: 12px 14px; border: 1px solid #404650; border-radius: 12px;
-  background: rgba(0, 0, 0, .86); color: #fff;
+  padding: 6px; border: 1px solid #404650; border-radius: 12px;
+  background: rgba(0, 0, 0, .65); color: #fff;
   box-shadow: 0 12px 28px rgba(10, 20, 36, .24);
   font-family: Archivo, sans-serif;
 }
 .mapa-tip-vehiculo::before, .mapa-tip-almacen::before {
-  content: ''; position: absolute; left: -6px; top: var(--punta-y);
-  width: 10px; height: 10px; transform: rotate(45deg);
+  content: ''; position: absolute; left: -4px; top: var(--punta-y);
+  width: 7px; height: 7px; transform: rotate(45deg);
   border-left: 1px solid #404650; border-bottom: 1px solid #404650;
-  background: rgba(0, 0, 0, .86);
+  background: rgba(0, 0, 0, .65);
 }
 .mapa-tip-vehiculo.mapa-tip-izquierda::before, .mapa-tip-almacen.mapa-tip-izquierda::before {
-  left: auto; right: -6px; border: 0;
+  left: auto; right: -4px; border: 0;
   border-right: 1px solid #404650; border-top: 1px solid #404650;
 }
-.mapa-tip-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #404650; }
+.mapa-tip-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; padding-bottom: 2px; border-bottom: 1px solid #404650; }
 .mapa-tip-cabecera > div { min-width: 0; display: grid; gap: 2px; }
-.mapa-tip-cabecera strong { color: #fff; font-size: 12px; font-weight: 700; line-height: 1.2; }
+.mapa-tip-cabecera strong { color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1.2; }
 .mapa-tip .mapa-tip-nodo { color: #aeb8cc; font-size: 9.5px; line-height: 1.25; }
 .mapa-tip .mapa-tip-estado { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 999px; background: #064e3b; color: #6ee7b7; font-size: 9px; font-weight: 700; line-height: 1; white-space: nowrap; }
-.mapa-tip-vehiculo .mapa-tip-cabecera { flex-wrap: wrap; }
-.mapa-tip-vehiculo .mapa-tip-cabecera > div { flex: 0 1 auto; }
-.mapa-tip-vehiculo .mapa-tip-nodo { white-space: nowrap; }
+.mapa-tip-vehiculo .mapa-tip-cabecera,
+.mapa-tip-almacen .mapa-tip-cabecera { flex-wrap: wrap; }
+.mapa-tip-vehiculo .mapa-tip-cabecera > div,
+.mapa-tip-almacen .mapa-tip-cabecera > div { flex: 0 1 auto; }
+.mapa-tip-vehiculo .mapa-tip-nodo,
+.mapa-tip-almacen .mapa-tip-nodo { white-space: nowrap; }
 .mapa-tip-vehiculo .mapa-tip-estado {
   flex: 0 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box;
   white-space: normal; overflow-wrap: anywhere; line-height: 1.25;
@@ -346,24 +350,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .mapa-tip .mapa-tip-estado-mantenimiento { background: #574019; color: #ffe19a; }
 .mapa-tip .mapa-tip-estado-otro { background: #343a43; color: #d7deea; }
 .mapa-tip-almacen .mapa-tip-cabecera strong { overflow-wrap: anywhere; }
-.mapa-tip-almacen .mapa-tip-estado { max-width: 125px; white-space: normal; line-height: 1.2; }
+.mapa-tip-almacen .mapa-tip-estado { max-width: 100%; white-space: normal; line-height: 1.2; }
 .mapa-tip-almacen .mapa-tip-ocupacion-intermedio { background: #574019; color: #ffe19a; }
 .mapa-tip-almacen .mapa-tip-ocupacion-alto { background: #5b2529; color: #ffadb3; }
 .mapa-tip-almacen .mapa-tip-ocupacion-vacio,
 .mapa-tip-almacen .mapa-tip-ocupacion-sin-datos { background: #343a43; color: #d7deea; }
 .mapa-tip-almacen .mapa-tip-ocupacion-ilimitado { background: #3b2352; color: #e3c4f2; }
 .mapa-tip-filas { display: grid; }
-.mapa-tip-fila { display: grid; grid-template-columns: 16px minmax(80px, 1fr) minmax(0, 1.35fr); align-items: center; gap: 6px; min-height: 32px; padding: 5px 0; }
+.mapa-tip-fila { display: grid; grid-template-columns: 12px minmax(40px, 1fr) minmax(0, 1.35fr); align-items: center; gap: 4px; min-height: 0; padding: 2px 0; }
 .mapa-tip-fila + .mapa-tip-fila { border-top: 1px solid #404650; }
 .mapa-tip-fila > svg, .mapa-tip-calendario { color: #aeb8cc; }
-.mapa-tip-fila > svg, .mapa-tip-calendario svg:first-child { width: 15px; height: 15px; }
+.mapa-tip-fila > svg, .mapa-tip-calendario svg:first-child { width: 12px; height: 12px; }
+.mapa-tip-vehiculo .mapa-tip-carga-compacta span { font-size: 10px; }
+.mapa-tip-vehiculo .mapa-tip-carga-compacta b { font-size: 10.5px; }
+.mapa-tip-vehiculo .mapa-tip-detalle { font-size: 10px; }
 .mapa-tip .mapa-tip-fila > span:not(.mapa-tip-calendario) { color: #aeb8cc; font-size: 9.5px; line-height: 1.3; }
 .mapa-tip-fila strong { min-width: 0; color: #fff; font-size: 10px; font-weight: 600; line-height: 1.3; text-align: right; overflow-wrap: anywhere; }
 .mapa-tip-calendario { position: relative; width: 16px; height: 16px; }
 .mapa-tip-calendario svg:last-child { position: absolute; right: -2px; bottom: -2px; border-radius: 50%; background: #1c1d1f; }
 @media (max-width: 600px) {
-  .mapa-tip-vehiculo { width: min(280px, calc(100% - 16px)); padding: 10px 12px; }
-  .mapa-tip-almacen { width: min(300px, calc(100% - 16px)); padding: 10px 12px; }
+  .mapa-tip-vehiculo { width: min(240px, calc(100% - 16px)); }
+  .mapa-tip-almacen { width: min(260px, calc(100% - 16px)); }
 }
 .mapa-unidad, .mapa-almacen { cursor: help; }
 .mapa-stock { stroke: #fff; stroke-width: 1.7; filter: drop-shadow(0 1px 2px rgba(10, 29, 58, .22)); }
@@ -378,6 +385,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .mapa-carga-baja { fill: #e3262a; }
 .mapa-carga-vacio { fill: #8f9aac; }
 .mapa-carga-sin-datos, .mapa-carga-mixto { fill: #fff; stroke: #8f9aac; stroke-dasharray: 2 1; }
+.vehiculo-dibujo.mapa-carga-sin-datos, .vehiculo-dibujo.mapa-carga-mixto { stroke-dasharray: none; }
 
 .mapa-cartel {
   position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 22;

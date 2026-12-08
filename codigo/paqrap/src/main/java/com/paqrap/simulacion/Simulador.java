@@ -377,6 +377,8 @@ public final class Simulador {
 
         List<MedicionDePlanificacion> mediciones = new ArrayList<>();
         Map<String, CargaEnAlmacen> cargaDeLaUnidad = new LinkedHashMap<>();
+        Map<String, Almacen> destinosRetorno = new LinkedHashMap<>();
+        Set<String> entregaronFueraDeAlmacen = new HashSet<>();
         Map<String, Averia> averiadas = new LinkedHashMap<>();
         List<Averia> averiasOcurridas = new ArrayList<>();
         Acumulado acumulado = new Acumulado();
@@ -444,7 +446,10 @@ public final class Simulador {
                 recepcionDesde = corte;
             }
 
-            if (!pendientes.isEmpty()) {
+            List<Trayecto> trayectos = new ArrayList<>();
+            Set<String> comprometidos = new HashSet<>();
+            boolean huboPlan = !pendientes.isEmpty();
+            if (huboPlan) {
                 EstadoOperacion estado = new EstadoOperacion(
                         reloj,
                         List.copyOf(pendientes),
@@ -486,16 +491,33 @@ public final class Simulador {
                 reconciliarParticiones(plan, pendientes);
 
                 int antesDeEjecutar = entregas.size();
-                List<Trayecto> trayectos = new ArrayList<>();
                 ejecutar(plan, reloj, corte, unidades, inventario, cargaDeLaUnidad,
                         pendientes, entregas, acumulado, trayectos);
-                observador.alEjecutar(reloj, corte, List.copyOf(trayectos));
+                for (int i = antesDeEjecutar; i < entregas.size(); i++) {
+                    entregaronFueraDeAlmacen.add(entregas.get(i).unidad().getId());
+                }
+                Set<String> aunPendientes = new HashSet<>();
+                for (Pedido pedido : pendientes) aunPendientes.add(pedido.getId());
+                for (Ruta ruta : plan.getRutas()) {
+                    if (ruta.getPedidos().stream().anyMatch(p -> aunPendientes.contains(p.getId()))) {
+                        comprometidos.add(ruta.getVehiculo().getId());
+                    }
+                    // Una nueva asignación prevalece sobre el retorno anterior.
+                    destinosRetorno.remove(ruta.getVehiculo().getId());
+                }
                 for (int i = antesDeEjecutar; i < entregas.size(); i++) {
                     entregasPorDia.merge(entregas.get(i).llegada().toLocalDate(), 1, Integer::sum);
                 }
 
                 partirLosQueNadiePudoTomar(plan, pendientes, unidades);
             }
+
+            retornarUnidades(reloj, corte, unidades, inventario, cargaDeLaUnidad,
+                    destinosRetorno, entregaronFueraDeAlmacen, comprometidos, acumulado, trayectos);
+            if (huboPlan || !trayectos.isEmpty()) observador.alEjecutar(reloj, corte, List.copyOf(trayectos));
+            observador.alRetornos(destinosRetorno.entrySet().stream().collect(
+                    java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                            e -> e.getValue().getId())));
 
             for (Pedido pendiente : List.copyOf(pendientes)) {
                 if (pendiente.getFechaLimite().isBefore(corte)) {
@@ -705,6 +727,104 @@ public final class Simulador {
                 trayectos.add(new Trayecto(unidad.getId(), pasos));
             }
         }
+    }
+
+    /** Retorno real de las unidades sin entregas comprometidas. El plan nuevo puede redirigirlas en cada corte. */
+    private void retornarUnidades(LocalDateTime reloj, LocalDateTime corte,
+            Map<String, Vehiculo> unidades, Inventario inventario,
+            Map<String, CargaEnAlmacen> cargas, Map<String, Almacen> destinos,
+            Set<String> trasEntrega, Set<String> comprometidos,
+            Acumulado acumulado, List<Trayecto> trayectos) {
+        for (Vehiculo unidad : List.copyOf(unidades.values())) {
+            String id = unidad.getId();
+            if (comprometidos.contains(id) || !unidad.getEstado().admiteAsignacion()) {
+                destinos.remove(id);
+                if (!unidad.getEstado().admiteAsignacion()) trasEntrega.remove(id);
+                continue;
+            }
+            if (!trasEntrega.contains(id) && !destinos.containsKey(id)) continue;
+            LocalDateTime salida = Evaluador.libreDesde(unidad, reloj);
+            if (!salida.isBefore(corte)) continue;
+            Almacen destino = destinos.get(id);
+            if (destino != null && (!Double.isFinite(recorrido(
+                    unidad.getUbicacion(), destino.getUbicacion(), salida, unidad))
+                    || (unidad.getCargaABordo() == 0 && !destino.esInventarioInfinito()
+                    && inventario.disponible(destino, salida) <= 0))) {
+                destinos.remove(id);
+                destino = null;
+            }
+            if (destino == null) {
+                // El inventario existente solo permite devolver sobrantes al almacén de carga.
+                destino = elegirAlmacenDeRetorno(unidad, salida, inventario, cargas.get(id));
+                if (destino == null) continue;
+                destinos.put(id, destino);
+            }
+            if (unidad.getUbicacion().equals(destino.getUbicacion())) {
+                devolverSobrante(unidad, cargas, inventario);
+                destinos.remove(id);
+                trasEntrega.remove(id);
+                continue;
+            }
+            Avance avance = avanzar(unidad.getUbicacion(), destino.getUbicacion(), salida, corte, unidad);
+            if (avance.kilometros() <= 0 && !avance.llego()) continue;
+            acumulado.sumar(avance.kilometros(), unidad.getCostoPorKm());
+            int carga = unidad.getCargaABordo();
+            List<Trayecto.Paso> pasos = new ArrayList<>();
+            pasos.add(new Trayecto.Paso(unidad.getUbicacion(), salida, Trayecto.Hito.RETORNO, null, carga));
+            pasos.add(new Trayecto.Paso(avance.posicion(), avance.instante(),
+                    avance.llego() ? Trayecto.Hito.ALMACEN : Trayecto.Hito.RETORNO, null, carga));
+            // La entrega y el retorno pueden ocurrir en la misma ventana. Publicar un solo
+            // trayecto por unidad conserva ambos tramos al preparar la animacion del mapa.
+            int indicePrevio = -1;
+            for (int i = 0; i < trayectos.size(); i++) {
+                if (trayectos.get(i).unidadId().equals(id)) { indicePrevio = i; break; }
+            }
+            if (indicePrevio < 0) {
+                trayectos.add(new Trayecto(id, pasos));
+            } else {
+                List<Trayecto.Paso> unidos = new ArrayList<>(trayectos.get(indicePrevio).pasos());
+                unidos.addAll(pasos);
+                trayectos.set(indicePrevio, new Trayecto(id, unidos));
+            }
+            if (avance.llego()) {
+                devolverSobrante(unidad, cargas, inventario);
+                carga = 0;
+                destinos.remove(id);
+                trasEntrega.remove(id);
+            }
+            unidades.put(id, unidad.tras(avance.posicion(), avance.instante(), carga));
+        }
+    }
+
+    private void devolverSobrante(Vehiculo unidad, Map<String, CargaEnAlmacen> cargas,
+            Inventario inventario) {
+        CargaEnAlmacen origen = cargas.remove(unidad.getId());
+        if (origen != null && unidad.getCargaABordo() > 0) {
+            inventario.liberar(origen.almacen(), origen.instante(), unidad.getCargaABordo());
+        }
+    }
+
+    private Almacen elegirAlmacenDeRetorno(Vehiculo unidad, LocalDateTime salida,
+            Inventario inventario, CargaEnAlmacen carga) {
+        if (unidad.getCargaABordo() > 0 && carga == null) return null;
+        if (carga != null && unidad.getCargaABordo() > 0) {
+            return Double.isFinite(recorrido(unidad.getUbicacion(), carga.almacen().getUbicacion(),
+                    salida, unidad)) ? carga.almacen() : null;
+        }
+        Almacen elegido = null;
+        double mejorCosto = Double.POSITIVE_INFINITY;
+        for (Almacen candidato : almacenes) {
+            if (!candidato.esInventarioInfinito() && inventario.disponible(candidato, salida) <= 0) continue;
+            double km = recorrido(unidad.getUbicacion(), candidato.getUbicacion(), salida, unidad);
+            if (!Double.isFinite(km)) continue;
+            double costo = km * unidad.getCostoPorKm();
+            if (costo < mejorCosto || (costo == mejorCosto && candidato.esInventarioInfinito()
+                    && elegido != null && !elegido.esInventarioInfinito())) {
+                elegido = candidato;
+                mejorCosto = costo;
+            }
+        }
+        return elegido;
     }
 
     /**

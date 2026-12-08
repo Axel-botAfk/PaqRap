@@ -1,12 +1,13 @@
 import React from 'react';
 
 /** Silueta de cada tipo de unidad; se usa igual en el mapa y en la leyenda. */
-export default function DibujoVehiculo({ tipo }) {
+export default function DibujoVehiculo({ tipo, semaforo = false }) {
+  const colorCarga = semaforo ? 'var(--luz)' : null;
   switch (tipo) {
     case 'AUTO':
       return <g strokeLinejoin="round">
         <path d="M13 2.5Q16 1 19 2.5L21.3 5.6Q23 8.1 23 12v12.5q0 5.7-4.2 6.1h-5.6Q9 30.2 9 24.5V12q0-3.9 1.7-6.4Z"
-          fill="#1565C0" stroke="#0D47A1" strokeWidth="1.2" />
+          fill={colorCarga || '#1565C0'} stroke="#0D47A1" strokeWidth="1.2" />
         <path d="M12.3 5.1Q16 3.6 19.7 5.1l1.2 2.4Q16 6.6 11.1 7.5Z" fill="#0D47A1" />
         <path d="M11.6 8.4Q16 7.1 20.4 8.4l-.8 3.7Q16 11.3 12.4 12.1Z" fill="#BBD9F5" />
         <path d="M12.4 13Q16 12.2 19.6 13l.8 8.8Q16 22.9 11.6 21.8Z" fill="#BBD9F5" />
@@ -23,8 +24,8 @@ export default function DibujoVehiculo({ tipo }) {
         <circle cx="6.5" cy="24" r="5" fill="#fff" stroke="#26354F" strokeWidth="2" />
         <circle cx="25.5" cy="24" r="5" fill="#fff" stroke="#26354F" strokeWidth="2" />
         <path d="m6.5 24 7-11 7 11H6.5M25.5 24 20 9l1-2h4" fill="none" stroke="#26354F" strokeWidth="1.5" />
-        <path d="m4 14 7-1 4 4-5 3H4Z" fill="#7C3AED" stroke="#4C1D95" strokeWidth="1" />
-        <path d="M12 12q4-4 8 1l1 5-7-1Z" fill="#7C3AED" stroke="#4C1D95" strokeWidth="1" />
+        <path d="m4 14 7-1 4 4-5 3H4Z" fill={colorCarga || '#7C3AED'} stroke="#4C1D95" strokeWidth="1" />
+        <path d="M12 12q4-4 8 1l1 5-7-1Z" fill={colorCarga || '#7C3AED'} stroke="#4C1D95" strokeWidth="1" />
         <path d="M5 12h8" stroke="#26354F" strokeWidth="3" />
         <rect x="12" y="18" width="7" height="5" rx="1" fill="#64748B" stroke="#26354F" strokeWidth="1" />
         <path d="M17 25h6" stroke="#26354F" strokeWidth="2" />
@@ -38,7 +39,7 @@ export default function DibujoVehiculo({ tipo }) {
         <g fill="none" stroke="#334155" strokeWidth=".7">
           <path d="M2 23h10.8M7.4 17.6v10.8M19.6 23h10.8M25 17.6v10.8" />
         </g>
-        <g fill="none" stroke="#6366F1" strokeWidth="2">
+        <g fill="none" stroke={colorCarga || '#6366F1'} strokeWidth="2">
           <path d="M7.4 23 13 12.5 18 23H7.4ZM13 12.5h8.5L18 23M25 23 20.5 9" />
         </g>
         <path d="M20.5 9 21.3 6.5h4" fill="none" stroke="#26354F" strokeWidth="1.7" />
@@ -48,12 +49,12 @@ export default function DibujoVehiculo({ tipo }) {
         <path d="m18 23 2 2.5h2M18 23l-2-2.5h-2" fill="none" stroke="#26354F" strokeWidth="1" />
       </g>;
     case 'CAMION':
-      return <g fill="none" stroke="#754d98" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+      return <g fill="none" stroke={colorCarga || '#754d98'} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 10h17v12H3zM20 14h5l4 5v3h-9z" fill="#ede5f5" />
         <circle cx="9" cy="23" r="2.2" fill="#754d98" /><circle cx="24" cy="23" r="2.2" fill="#754d98" />
       </g>;
     default:
-      return <g fill="none" stroke="#0b3644" strokeWidth="2.4"><rect x="8" y="8" width="16" height="16" rx="3" /><path d="M16 11v7m0 3v1" /></g>;
+      return <g fill="none" stroke={colorCarga || '#0b3644'} strokeWidth="2.4"><rect x="8" y="8" width="16" height="16" rx="3" /><path d="M16 11v7m0 3v1" /></g>;
   }
 }
 

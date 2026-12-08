@@ -199,7 +199,7 @@ export function trazosConRecorrido(rutas, preparados, bloqueados = new Set()) {
     let ultimaRuta = rutasDeUnidad[0];
     for (let indice = 0; indice < preparado.tramos.length; indice++) {
       const tramo = preparado.tramos[indice];
-      // El regreso sin entregas se dibuja aparte y no pertenece a la entrega anterior.
+      // El regreso al almacén se dibuja aparte y no pertenece a la ruta de entregas.
       if (tramo.origen.hito === 'INICIO_RETORNO') continue;
       const ruta = entregas.find(entrega => entrega.indice >= indice)?.ruta || ultimaRuta;
       ultimaRuta = ruta;

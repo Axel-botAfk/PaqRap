@@ -24,6 +24,8 @@ public final class Inventario {
 
     private final Map<String, Almacen> almacenes = new HashMap<>();
     private final Map<String, Integer> consumo = new HashMap<>();
+    private final Map<String, Integer> devoluciones = new HashMap<>();
+    private final Map<String, Integer> excedentes = new HashMap<>();
     private final LocalDate periodoInicial;
 
     public Inventario(Iterable<Almacen> almacenes, LocalDateTime inicioOperacion) {
@@ -37,6 +39,8 @@ public final class Inventario {
     private Inventario(Inventario origen) {
         this.almacenes.putAll(origen.almacenes);
         this.consumo.putAll(origen.consumo);
+        this.devoluciones.putAll(origen.devoluciones);
+        this.excedentes.putAll(origen.excedentes);
         this.periodoInicial = origen.periodoInicial;
     }
 
@@ -59,7 +63,9 @@ public final class Inventario {
             return Integer.MAX_VALUE;
         }
         LocalDate periodo = periodoDe(instante);
-        return stockAlIniciarElPeriodo(almacen, periodo) - consumo.getOrDefault(clave(almacen, periodo), 0);
+        String clave = clave(almacen, periodo);
+        return Math.min(almacen.getCapacidadMaxima(), stockAlIniciarElPeriodo(almacen, periodo)
+                - consumo.getOrDefault(clave, 0) + devoluciones.getOrDefault(clave, 0));
     }
 
     public boolean tieneStock(Almacen almacen, LocalDateTime instante, int cantidad) {
@@ -92,6 +98,21 @@ public final class Inventario {
                     "Se intenta devolver más producto del que se retiró de " + almacen.getId() + ".");
         }
         consumo.put(clave, actual - cantidad);
+    }
+
+    /** Recibe sobrantes físicamente al llegar, sin superar la capacidad del periodo vigente. */
+    public void devolverEnLlegada(Almacen almacen, LocalDateTime instante, int cantidad) {
+        if (cantidad <= 0 || almacen.esInventarioInfinito()) return;
+        String clave = clave(almacen, periodoDe(instante));
+        int aceptadas = Math.min(cantidad,
+                Math.max(0, almacen.getCapacidadMaxima() - disponible(almacen, instante)));
+        devoluciones.merge(clave, aceptadas, Integer::sum);
+        excedentes.merge(clave, cantidad - aceptadas, Integer::sum);
+    }
+
+    /** Productos recibidos que no cupieron tras la recarga del periodo. */
+    public int excedente(Almacen almacen, LocalDateTime instante) {
+        return excedentes.getOrDefault(clave(almacen, periodoDe(instante)), 0);
     }
 
     /**

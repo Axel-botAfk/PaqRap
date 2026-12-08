@@ -128,6 +128,11 @@ que ya llegaron y las unidades donde hayan quedado.
   ya iniciado se completa aunque termine después; lo que no había empezado vuelve a decidirse.
 - El inventario de los almacenes intermedios se arrastra entre saltos y se recarga a las
   23:59:59, así que el planificador ve el stock que realmente queda.
+- Los sobrantes que vuelven con una unidad se acreditan al periodo de su llegada hasta la
+  capacidad del almacén; `Inventario` registra por separado lo que no cabe. Un retorno en curso
+  se detiene al comenzar una jornada de mantenimiento y se reanuda cuando termina.
+- Si una nueva asignación lleva una unidad cargada a otro almacén, los sobrantes se descargan
+  allí al llegar, antes de la carga del nuevo viaje, bajo la misma regla de capacidad y excedente.
 - Los pedidos entran cuando el reloj alcanza su fecha de llegada, igual que en la operación.
 - **Colapso logístico**: el planificador nunca acepta una entrega fuera de plazo, de modo que
   un pedido que no alcanza a ser atendido se queda esperando. Cuando su fecha límite pasa sin
@@ -235,7 +240,8 @@ Las siguientes decisiones vienen del caso/ISA:
 7. Una unidad puede cargar en cualquier almacén que tenga producto, trasladándose hasta él si
    hace falta. Ese traslado sin carga se paga en distancia, tiempo y costo.
 8. Un pedido no se divide entre varias unidades o almacenes.
-9. El horizonte termina en la última entrega: no se modela el retorno final a un almacén.
+9. El evaluador del plan termina en la última entrega; el simulador ejecuta después el retorno
+   operativo de la unidad sin entregas comprometidas, contabilizando sus km y costos reales.
 10. El plazo se verifica contra la hora de **llegada** al cliente. La hora de acondicionamiento
     ocupa a la unidad pero no cuenta contra la fecha límite.
 11. Para elegir la mejor construcción se minimiza primero la cantidad de pedidos no asignados y, en empate, el costo total.

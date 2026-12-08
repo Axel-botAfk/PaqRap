@@ -259,6 +259,23 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const enRefrigerio = !!pausaComida && instanteMs >= pausaComida.desde && instanteMs < pausaComida.hasta;
   const unidadEnRefrigerio = v => enRefrigerio && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado);
   const retornos = useMemo(() => retornosEnInstante(trayectosParaGiro, instanteMs), [trayectosParaGiro, instanteMs]);
+  const destinoDeRetorno = vehiculoId => {
+    const unidad = vehiculosTodos.find(v => v.id === vehiculoId);
+    if (unidad?.retornoId) return unidad.retornoId;
+    const retorno = retornos.find(r => r.vehiculoId === vehiculoId);
+    if (!retorno) return unidad?.retornando ? unidad.origenId : null;
+    const corte = fotogramas.find(f => aMs(f.reloj) >= retorno.origenMs
+      && aMs(f.reloj) <= retorno.destinoMs)?.vehiculos?.find(v => v.id === vehiculoId);
+    if (corte?.retornoId) return corte.retornoId;
+    const vigente = ejecucion?.vehiculos?.find(v => v.id === vehiculoId);
+    if (enVivo && vigente?.retornoId) return vigente.retornoId;
+    if (trayectosParaGiro.get(vehiculoId)?.tramos.some(t => t.destino.hito === 'FIN_RETORNO')) {
+      const fin = trayectosParaGiro.get(vehiculoId).tramos.find(t => t.destino.hito === 'FIN_RETORNO');
+      return almacenes.find(a => a.ubicacion.x === fin.destino.ubicacion.x
+        && a.ubicacion.y === fin.destino.ubicacion.y)?.id || null;
+    }
+    return unidad?.retornando ? unidad.origenId : null;
+  };
   const enCortePublicado = enVivo && (ejecucion?.reloj === instante
     || fotogramas.some(corte => corte.reloj === instante));
   const vehiculosTodos = trayectosPreparados && !enCortePublicado ? posicionesObservadas.map(vehiculo => {
@@ -267,6 +284,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     // `ubicacion` es el nodo (textos y filtros); `ubicacionVisual` desliza el ícono entre nodos.
     return { ...vehiculo, ubicacion: ubicacion || vehiculo.ubicacion,
       ubicacionVisual: posicionContinuaEnTrayecto(preparado, instanteMs) || vehiculo.ubicacion,
+      retornando: preparado?.pasos.length
+        ? retornos.some(retorno => retorno.vehiculoId === vehiculo.id)
+        : vehiculo.retornando,
       cargaAbordo: cargaEnTrayecto(preparado, instanteMs, vehiculo.cargaAbordo) };
   }) : posicionesObservadas;
 
@@ -423,7 +443,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     if (vehiculoId || almacenId) {
       const claseTip = almacenId ? 'mapa-tip-almacen' : 'mapa-tip-vehiculo';
       const tipMedida = tipRef.current?.classList.contains(claseTip) ? tipRef.current : null;
-      const anchoInicial = almacenId ? 220 : 230;
+      const anchoInicial = almacenId ? 260 : 240;
       const ancho = Math.min(tipMedida?.offsetWidth || anchoInicial,
         Math.max(0, caja.width - 16));
       const alto = tipMedida?.offsetHeight || (almacenId ? 90 : 105);
@@ -435,6 +455,15 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         x: limitar(x, 8, Math.max(8, caja.width - ancho - 8)), y,
         aLaIzquierda, puntaY: limitar(yPuntero - y - 5, 10, Math.max(10, alto - 20))
       });
+      return;
+    }
+    if (esGrupo) {
+      const tipMedida = tipRef.current?.classList.contains('mapa-tip-grupo') ? tipRef.current : null;
+      const ancho = Math.min(tipMedida?.offsetWidth || 220, Math.max(0, caja.width - 16));
+      const alto = tipMedida?.offsetHeight || 100;
+      setTip(actual => actual?.fijo ? actual : { titulo, lineas, esGrupo,
+        x: limitar(xPuntero + 14, 8, Math.max(8, caja.width - ancho - 8)),
+        y: limitar(yPuntero + 14, 8, Math.max(8, caja.height - alto - 8)) });
       return;
     }
     setTip(actual => actual?.fijo ? actual
@@ -475,11 +504,13 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   }
 
   const DETALLE_MAXIMO = 6;
+  const estadoDeUnidad = v => v.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado)
+    ? `Retornando a ${destinoDeRetorno(v.id) || 'un almacén'}` : estadoVehiculo(v.estado);
   function fichaDeUnidades(grupo, detalleIndividual = false) {
     if (detalleIndividual) return {
       titulo: `${grupo.length} unidades seleccionadas`,
       lineas: grupo.length ? grupo.map(v =>
-        `${v.id} · ${ETIQUETA_TIPO[v.tipo] || v.tipo} · nodo (${v.ubicacion.x}, ${v.ubicacion.y}) · carga ${numero(v.cargaAbordo)} / ${numero(v.capacidad)} · ${estadoVehiculo(v.estado)}`)
+        `${v.id} · ${ETIQUETA_TIPO[v.tipo] || v.tipo} · nodo (${v.ubicacion.x}, ${v.ubicacion.y}) · carga ${numero(v.cargaAbordo)} / ${numero(v.capacidad)} · ${estadoDeUnidad(v)}`)
         .concat(`Carga al instante ${fecha(instante)}`) : ['Sin datos para este instante.']
     };
     if (grupo.length === 1) {
@@ -487,17 +518,19 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       const regresa = retornos.some(r => r.vehiculoId === v.id);
       const actividad = actividadDeUnidad(v, instanteMs, rutas, trayectosParaGiro.get(v.id));
       const textoActividad = unidadEnRefrigerio(v) ? `En refrigerio hasta ${fecha(aIso(pausaComida.hasta))}`
-        : regresa ? 'Regresando al almacén central'
+        : regresa ? `Regresando a ${destinoDeRetorno(v.id) || 'un almacén'}`
         : actividad ? `${actividad.texto}${actividad.hasta ? ' hasta ' + fecha(actividad.hasta) : ''}` : estadoVehiculo(v.estado);
       const averiaDeLaUnidad = averiasVigentes.get(v.id);
       return { titulo: `${v.id} · ${ETIQUETA_TIPO[v.tipo] || v.tipo}`,
         lineas: [`Nodo (${v.ubicacion.x}, ${v.ubicacion.y})`,
           `Carga ${numero(v.cargaAbordo)} / ${numero(v.capacidad)}`,
-          ETIQUETAS_CARGA[estadoDeCarga(v)], textoActividad,
+          ETIQUETAS_CARGA[estadoDeCarga(v)], v.retornando ? estadoDeUnidad(v) : textoActividad,
           ...(averiaDeLaUnidad ? [`${ETIQUETAS_AVERIA[averiaDeLaUnidad.tipo]} · ${averiaDeLaUnidad.fase === 'en-sitio' ? 'en el lugar hasta ' + fecha(new Date(averiaDeLaUnidad.fin)) : 'permanencia cumplida'}`] : []),
           `Última publicación ${fecha(fotoObservada?.reloj)}`],
         nodo: `Nodo (${v.ubicacion.x}, ${v.ubicacion.y})`,
-        estado: textoActividad, estadoClave: regresa ? 'EN_RUTA' : v.estado,
+        estado: v.retornando ? estadoDeUnidad(v) : textoActividad,
+        estadoClave: (v.retornando || regresa) && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado)
+          ? 'EN_RUTA' : v.estado,
         carga: `${numero(v.cargaAbordo)} / ${numero(v.capacidad)}`,
         estadoCarga: ETIQUETAS_CARGA[estadoDeCarga(v)],
         publicacion: fecha(fotoObservada?.reloj) };
@@ -505,7 +538,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     const titulo = `${grupo.length} unidades en (${grupo[0].ubicacion.x}, ${grupo[0].ubicacion.y})`;
     if (grupo.length <= DETALLE_MAXIMO) {
       return { titulo, lineas: grupo.map(v =>
-        `${v.id} · carga ${numero(v.cargaAbordo)} / ${numero(v.capacidad)} · ${ETIQUETAS_CARGA[estadoDeCarga(v)]} · ${estadoVehiculo(v.estado)}`)
+        `${v.id} · carga ${numero(v.cargaAbordo)} / ${numero(v.capacidad)} · ${ETIQUETAS_CARGA[estadoDeCarga(v)]} · ${estadoDeUnidad(v)}`)
         .concat(`Carga publicada hasta ${fecha(instante)}`) };
     }
     // Aparcadas en el almacén pueden ser decenas: se resume por tipo en vez de listarlas.
@@ -611,6 +644,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       <time className="reloj-compacto reloj-simulado" dateTime={ejecucion ? instante || undefined : undefined}>
         <span>SIM</span><b>{ejecucion && instante ? fechaReloj(instante) : '—'}</b>
       </time>
+      <div className="reloj-compacto reloj-duracion">
+        <span>Tiempo simulado transcurrido</span>
+        <b>{ejecucion && instante ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</b>
+      </div>
+      <div className="reloj-compacto reloj-duracion">
+        <span>Tiempo real transcurrido</span>
+        <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
+      </div>
       <span className="mapa-dimensiones">70 × 50 km · retícula de 1 km</span>
       {pausaComida && <span className={`refrigerio-indicador ${enRefrigerio ? 'refrigerio-activo' : ''}`}
         role="status" title="Horario del motor, según el reloj simulado. Las unidades operativas no avanzan durante el refrigerio.">
@@ -656,9 +697,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
             className={`trazo-visible ${segmento.recorrido ? 'trazo-recorrido' : 'trazo-pendiente'}`}
             fill="none" points={segmento.camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ')} />)}
           <polyline className="trazo-interaccion" fill="none" tabIndex="0" role="img"
-            aria-label={`${retorno.vehiculoId}: regreso al almacén central sin entregas programadas`}
+            aria-label={`${retorno.vehiculoId}: regreso a ${destinoDeRetorno(retorno.vehiculoId) || 'un almacén'} sin entregas programadas`}
             points={retorno.camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ')}>
-            <title>{`${retorno.vehiculoId} · Regreso al almacén central`}</title>
+            <title>{`${retorno.vehiculoId} · Regreso a ${destinoDeRetorno(retorno.vehiculoId) || 'un almacén'}`}</title>
           </polyline>
         </g>)}
       {puntos.map(({ ruta, parada, estado, orden, ultima }, indice) => <g key={`p${ruta.id}-${indice}`}
@@ -734,6 +775,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         const medidas = medidasDeIcono(grupo[0].tipo);
         const lugar = posicionDibujada(grupo[0]);
         const aparcadas = enAlmacen(lugar);
+        const nivelCargaGrupo = estadoDeGrupo(grupo);
         const ficha = fichaDeUnidades(grupo);
         return <g key={grupo[0].id}
         className={`mapa-unidad ${grupo.length > 1 ? 'grupo-vehiculos' : ''} ${activa ? 'unidad-activa' : ''} ${aparcadas ? 'unidades-aparcadas' : ''}`}
@@ -755,7 +797,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           else if (elegible) { e.preventDefault(); alSeleccionarUnidad(activa ? null : grupo[0].id); }
         }}>
         {aparcadas ? <PastillaAparcadas grupo={grupo} activa={activa}
-          nivel={estadoDeGrupo(grupo)} averia={averiaDeGrupo(grupo, averiasVigentes)} /> : <>
+          nivel={nivelCargaGrupo} averia={averiaDeGrupo(grupo, averiasVigentes)} /> : <>
         {/* Resalte de la unidad elegida, en el mapa o en la lista del riel (F01). */}
           {activa && <circle className="unidad-halo" r={medidas.halo} />}
           {/* Ícono de vehículo con la cantidad en un globito: no debe confundirse con una parada. */}
@@ -765,13 +807,11 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
               nodo.setAttribute('transform', `rotate(${angulosMostrados.current.get(grupo[0].id) ?? 0})`);
             } else iconosVehiculos.current.delete(grupo[0].id);
           }}>
-            <svg className="vehiculo-dibujo" x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
+            <svg className={`vehiculo-dibujo${ejecucion ? ` mapa-carga-${nivelCargaGrupo}` : ''}`} x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
               {!TIPOS_CENITALES.has(grupo[0].tipo) && <circle cx="16" cy="16" r="15" fill="white" stroke="#c8dce0" strokeWidth="1.5" />}
-              <DibujoVehiculo tipo={grupo[0].tipo} />
+              <DibujoVehiculo tipo={grupo[0].tipo} semaforo={!!ejecucion} />
             </svg>
           </g>
-          <circle className={`mapa-carga mapa-carga-${estadoDeGrupo(grupo)}`}
-            cx={medidas.carga.x} cy={medidas.carga.y} r="2" pointerEvents="none" />
           {/* Avería por tipo (D10-D12): triángulo en el hombro izquierdo, para no confundirse con
               el semáforo de carga —que es un círculo, al otro lado— ni con el color de la ruta. */}
           {(() => {
@@ -824,7 +864,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <div className="leyenda">
           <span><svg className="leyenda-trazo" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Ruta pendiente (color de su unidad)</span>
           <span><svg className="leyenda-trazo leyenda-trazo-recorrido" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Tramo ya recorrido</span>
-          <span><svg className="leyenda-trazo leyenda-retorno" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4h26" /></svg> Regreso al central sin entregas</span>
+          <span><svg className="leyenda-trazo leyenda-retorno" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4h26" /></svg> Regreso al almacén sin entregas</span>
           <span>☕ Refrigerio: la unidad permanece detenida</span>
           <span><i className="punto punto-salida" /> S: salida</span>
           <span><i className="punto punto-llegada" /> Números: orden de entrega (aro: última)</span>
@@ -888,14 +928,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       <span>Elige un periodo en el panel de la derecha e inicia una corrida para ver el mapa.</span></div>}
     </div>
     {reproductor}
-    <footer className="mapa-transcurrido" aria-label="Tiempo transcurrido de la corrida">
-      <div><span>Tiempo simulado transcurrido</span><b>{ejecucion && instante
-        ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</b></div>
-      <div><span>Tiempo real transcurrido</span><b>{ejecucion ? duracion(transcurridoMs) : '—'}</b></div>
-      <button type="button" className="historial-alternar" aria-expanded={reproductorAbierto}
-        aria-controls={reproductorId} onClick={() => setReproductorAbierto(v => !v)} disabled={!mostrarIndicadores}>
-        {reproductorAbierto ? 'Ocultar historial' : 'Historial y reproducción'}</button>
-    </footer>
   </div>;
 }
 

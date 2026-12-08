@@ -43,11 +43,43 @@ class RetornoApiTest {
                 assertTrue(regreso.vehiculoId().startsWith("TA"));
                 var unidad = corrida.vehiculos().stream().filter(v -> v.id().equals(regreso.vehiculoId())).findFirst().orElseThrow();
                 assertEquals(new Coordenada(27, 14), unidad.ubicacion());
+                assertEquals("ALM-CENTRAL", unidad.origenId());
+                assertNull(unidad.retornoId());
+                assertFalse(unidad.retornando());
+                assertEquals(8.0, unidad.kmRecorridos(), .0001);
                 assertEquals(8.0, corrida.resumen().distanciaTotalKm(), .0001);
                 assertEquals(64.0, corrida.resumen().costoTotal(), .0001);
                 assertEquals(1, corrida.resumen().pedidosOriginalesCompletos());
                 assertTrue(historial.stream().filter(PlanVista::soloRetorno).allMatch(p -> p.rutas().isEmpty()));
             } finally { servicio.detener(); }
         }
+    }
+
+    @Test @Timeout(30)
+    void alFinalizarEnUnIntermedioActualizaElAlmacenDeReferencia() throws Exception {
+        Files.writeString(carpeta.resolve("ventas.203009.txt"), "01d08h00m:68,48,c0001,24,36\n");
+        Files.writeString(carpeta.resolve("bloqueo.3009.txt"), "");
+        var servicio = new EjecucionesService(new DatosService(carpeta.toString()),
+                new EventosWebSocket(new ObjectMapper()), new RelojSimulado());
+        try {
+            var corrida = servicio.crear(new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
+                    Algoritmo.TABU, LocalDateTime.of(2030, 9, 1, 8, 0), null, 7L));
+            long finEspera = System.nanoTime() + 8_000_000_000L;
+            do {
+                corrida = servicio.consultar(corrida.id());
+                if (corrida.estado() == Estado.TERMINADA || corrida.estado() == Estado.FALLIDA) break;
+                Thread.sleep(5);
+            } while (System.nanoTime() < finEspera);
+            assertEquals(Estado.TERMINADA, corrida.estado());
+            assertTrue(servicio.fotogramas(corrida.id(), 0).fotogramas().stream()
+                    .flatMap(f -> f.vehiculos().stream())
+                    .anyMatch(v -> v.retornando() && "ALM-ESTE".equals(v.retornoId())));
+            var unidad = corrida.vehiculos().stream()
+                    .filter(v -> v.ubicacion().equals(new Coordenada(57, 27)))
+                    .findFirst().orElseThrow();
+            assertEquals("ALM-ESTE", unidad.origenId());
+            assertNull(unidad.retornoId());
+            assertFalse(unidad.retornando());
+        } finally { servicio.detener(); }
     }
 }

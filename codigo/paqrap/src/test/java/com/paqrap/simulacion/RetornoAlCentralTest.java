@@ -68,11 +68,11 @@ class RetornoAlCentralTest {
         assertEquals(BASE, r.ultima().getUbicacion());
     }
 
-    @Test void noAplicaElRetornoDeAutosAMotos() {
+    @Test void elRetornoTambienAplicaAMotos() {
         Registro r = correr(List.of(pedido("P1", 4)), MANHATTAN, TipoVehiculo.MOTO, PlanAverias.vacio());
-        assertEquals(new Ubicacion(4, 0), r.ultima().getUbicacion());
-        assertEquals(4.0, r.resumen.distanciaTotalKm(), .0001);
-        assertTrue(r.pasos.stream().noneMatch(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO));
+        assertEquals(BASE, r.ultima().getUbicacion());
+        assertEquals(8.0, r.resumen.distanciaTotalKm(), .0001);
+        assertTrue(r.pasos.stream().anyMatch(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO));
     }
 
     @Test void unPedidoNuevoPuedeAsignarseAlAutoQueEstabaRegresando() {
@@ -100,10 +100,13 @@ class RetornoAlCentralTest {
         r.resumen = motor.correr(INICIO, Duration.ofHours(4), List.of(pedido("P1", 4), pedido("P2", 5)),
             List.of(new Vehiculo("TA01", TipoVehiculo.AUTO, EstadoVehiculo.DISPONIBLE, BASE)));
         assertEquals(BASE, r.ultima().getUbicacion());
-        assertEquals(1, r.ultima().getCargaABordo());
+        assertEquals(0, r.ultima().getCargaABordo());
         assertEquals(1, r.resumen.pedidosEntregados());
         assertEquals(1, r.resumen.pedidosPendientes());
-        assertTrue(r.pasos.stream().filter(p -> p.hito() == Trayecto.Hito.FIN_RETORNO).allMatch(p -> p.cargaAbordo() == 1));
+        assertTrue(r.pasos.stream().filter(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO)
+                .anyMatch(p -> p.cargaAbordo() == 1));
+        assertTrue(r.pasos.stream().filter(p -> p.hito() == Trayecto.Hito.FIN_RETORNO)
+                .allMatch(p -> p.cargaAbordo() == 0));
     }
 
     @Test void noReposicionaUnAutoInicialQueTodaviaNoHaHechoEntregas() {
@@ -115,6 +118,37 @@ class RetornoAlCentralTest {
             List.of(new Vehiculo("TA01", TipoVehiculo.AUTO, EstadoVehiculo.DISPONIBLE, inicioDeUnidad)));
         assertEquals(inicioDeUnidad, r.ultima().getUbicacion());
         assertTrue(r.pasos.isEmpty());
+    }
+
+    @Test void retornoSeDetieneAlComenzarMantenimientoYReanudaAlDiaSiguiente() {
+        LocalDateTime inicioNocturno = LocalDateTime.of(2026, 9, 1, 22, 0);
+        LocalDateTime medianoche = LocalDateTime.of(2026, 9, 2, 0, 0);
+        Pedido pedido = new Pedido("P1", "CLIENTE", new Ubicacion(30, 0), 1,
+                inicioNocturno, 36);
+        Registro registro = new Registro();
+        Planificador planificador = (estado, parametros) -> {
+            Solucion solucion = new Solucion();
+            if (!estado.getPedidos().isEmpty() && !estado.getVehiculos().isEmpty()) {
+                Ruta ruta = new Ruta("R1", CENTRAL, estado.getVehiculos().get(0),
+                        estado.getVehiculos().get(0).getCargaABordo() > 0);
+                ruta.insertarPedido(0, estado.getPedidos().get(0));
+                solucion.agregarRuta(ruta);
+            }
+            return solucion;
+        };
+        var motor = new Simulador(planificador, MANHATTAN, List.of(CENTRAL),
+                new Parametros(1, .3, 42), Duration.ofMinutes(30), false)
+                .conMantenimiento(new PlanMantenimiento(Map.of(
+                        medianoche.toLocalDate(), Set.of("TA01"))))
+                .observadoPor(registro);
+        registro.resumen = motor.correr(inicioNocturno, Duration.ofHours(27), List.of(pedido),
+                List.of(new Vehiculo("TA01", TipoVehiculo.AUTO, EstadoVehiculo.DISPONIBLE, BASE)));
+
+        Ubicacion posicionAlIniciar = registro.fotos.get(medianoche).getUbicacion();
+        assertNotEquals(BASE, posicionAlIniciar);
+        assertEquals(posicionAlIniciar, registro.fotos.get(medianoche.plusHours(12)).getUbicacion());
+        assertEquals(BASE, registro.ultima().getUbicacion());
+        assertEquals(60.0, registro.resumen.distanciaTotalKm(), .0001);
     }
 
     private Pedido pedido(String id, int x) {

@@ -149,8 +149,8 @@ el cálculo. Así la duración total es N × Sa.
 `k` real, `publicadoMs` (cuándo se publicó) y `servidorAhoraMs`; con eso la
 GUI ancla su reloj al tiempo real.
 En pausa llega `transcurridoAlPausarMs`. `ejecucion.trayectos` son los hitos
-de cada unidad en la ventana (salida, almacén, entrega, fin de entrega y
-corte) con su hora; cada `PlanVista` los guarda junto a `hasta`. Si la
+de cada unidad en la ventana (salida, almacén, entrega, fin de entrega,
+inicio y fin de retorno y corte) con su hora; cada `PlanVista` los guarda junto a `hasta`. Si la
 corrida colapsa, `ejecucion.colapso` detalla pedido, instante, ventana,
 tiempo real y métricas en ese momento. Hasta tres corridas avanzan a la vez.
 

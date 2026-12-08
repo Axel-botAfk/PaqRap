@@ -454,8 +454,6 @@ public final class Simulador {
             Set<String> conEntregasProgramadas = new HashSet<>();
             boolean huboPlan = !pendientes.isEmpty();
             if (huboPlan) {
-            Set<String> conEntregasProgramadas = new HashSet<>();
-            if (!pendientes.isEmpty()) {
                 EstadoOperacion estado = new EstadoOperacion(
                         reloj,
                         List.copyOf(pendientes),
@@ -511,7 +509,6 @@ public final class Simulador {
                     // Una nueva asignación prevalece sobre el retorno anterior.
                     destinosRetorno.remove(ruta.getVehiculo().getId());
                 } 
-                        pendientes, entregas, acumulado, trayectos, entregasEnCurso);
                 for (int i = antesDeEjecutar; i < entregas.size(); i++) {
                     if (entregas.get(i).unidad().getTipo() == TipoVehiculo.AUTO) {
                         autosPorVolver.add(entregas.get(i).unidad().getId());

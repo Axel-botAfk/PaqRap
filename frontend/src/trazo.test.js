@@ -78,13 +78,13 @@ test('la ruta de entregas no recolorea el tramo gris de retorno', () => {
   const preparados = prepararTrayectos([{ vehiculoId: 'TA01', pasos: [
     { ubicacion: { x: 0, y: 0 }, instante: '2026-09-01T08:00:00', hito: 'SALIDA' },
     { ubicacion: { x: 2, y: 0 }, instante: '2026-09-01T08:05:00', hito: 'ENTREGA', pedidoId: 'P1' },
-    { ubicacion: { x: 2, y: 0 }, instante: '2026-09-01T08:05:00', hito: 'RETORNO' },
-    { ubicacion: { x: 2, y: 2 }, instante: '2026-09-01T08:10:00', hito: 'ALMACEN' }
+    { ubicacion: { x: 2, y: 0 }, instante: '2026-09-01T08:05:00', hito: 'INICIO_RETORNO' },
+    { ubicacion: { x: 2, y: 2 }, instante: '2026-09-01T08:10:00', hito: 'FIN_RETORNO' }
   ] }], aMs);
   const [trazo] = trazosConRecorrido([{ id: 'R1', vehiculoId: 'TA01',
     origen: { x: 0, y: 0 }, paradas: [{ id: 'P1', destino: { x: 2, y: 0 } }] }], preparados);
   assert.equal(nodos(trazo).has('2,2'), false);
-  assert.equal(preparados.get('TA01').tramos.some(t => t.origen.hito === 'RETORNO'), true);
+  assert.equal(preparados.get('TA01').tramos.some(t => t.origen.hito === 'INICIO_RETORNO'), true);
 });
 
 test('las aristas recorridas siguen el hito, incluso al retroceder y durante una parada', () => {

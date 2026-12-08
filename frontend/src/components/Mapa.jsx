@@ -259,6 +259,23 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const enRefrigerio = !!pausaComida && instanteMs >= pausaComida.desde && instanteMs < pausaComida.hasta;
   const unidadEnRefrigerio = v => enRefrigerio && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado);
   const retornos = useMemo(() => retornosEnInstante(trayectosParaGiro, instanteMs), [trayectosParaGiro, instanteMs]);
+  const destinoDeRetorno = vehiculoId => {
+    const unidad = vehiculosTodos.find(v => v.id === vehiculoId);
+    if (unidad?.retornoId) return unidad.retornoId;
+    const retorno = retornos.find(r => r.vehiculoId === vehiculoId);
+    if (!retorno) return unidad?.retornando ? unidad.origenId : null;
+    const corte = fotogramas.find(f => aMs(f.reloj) >= retorno.origenMs
+      && aMs(f.reloj) <= retorno.destinoMs)?.vehiculos?.find(v => v.id === vehiculoId);
+    if (corte?.retornoId) return corte.retornoId;
+    const vigente = ejecucion?.vehiculos?.find(v => v.id === vehiculoId);
+    if (enVivo && vigente?.retornoId) return vigente.retornoId;
+    if (trayectosParaGiro.get(vehiculoId)?.tramos.some(t => t.destino.hito === 'FIN_RETORNO')) {
+      const fin = trayectosParaGiro.get(vehiculoId).tramos.find(t => t.destino.hito === 'FIN_RETORNO');
+      return almacenes.find(a => a.ubicacion.x === fin.destino.ubicacion.x
+        && a.ubicacion.y === fin.destino.ubicacion.y)?.id || null;
+    }
+    return unidad?.retornando ? unidad.origenId : null;
+  };
   const enCortePublicado = enVivo && (ejecucion?.reloj === instante
     || fotogramas.some(corte => corte.reloj === instante));
   const vehiculosTodos = trayectosPreparados && !enCortePublicado ? posicionesObservadas.map(vehiculo => {
@@ -268,8 +285,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     return { ...vehiculo, ubicacion: ubicacion || vehiculo.ubicacion,
       ubicacionVisual: posicionContinuaEnTrayecto(preparado, instanteMs) || vehiculo.ubicacion,
       retornando: preparado?.pasos.length
-        ? preparado.tramos.some(tramo => tramo.origen.hito === 'RETORNO'
-          && instanteMs >= tramo.origen.ms && instanteMs < tramo.destino.ms)
+        ? retornos.some(retorno => retorno.vehiculoId === vehiculo.id)
         : vehiculo.retornando,
       cargaAbordo: cargaEnTrayecto(preparado, instanteMs, vehiculo.cargaAbordo) };
   }) : posicionesObservadas;
@@ -488,7 +504,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   }
 
   const DETALLE_MAXIMO = 6;
-  const estadoDeUnidad = v => v.retornando ? 'Retornando al almacén' : estadoVehiculo(v.estado);
+  const estadoDeUnidad = v => v.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado)
+    ? `Retornando a ${destinoDeRetorno(v.id) || 'un almacén'}` : estadoVehiculo(v.estado);
   function fichaDeUnidades(grupo, detalleIndividual = false) {
     if (detalleIndividual) return {
       titulo: `${grupo.length} unidades seleccionadas`,
@@ -501,7 +518,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       const regresa = retornos.some(r => r.vehiculoId === v.id);
       const actividad = actividadDeUnidad(v, instanteMs, rutas, trayectosParaGiro.get(v.id));
       const textoActividad = unidadEnRefrigerio(v) ? `En refrigerio hasta ${fecha(aIso(pausaComida.hasta))}`
-        : regresa ? 'Regresando al almacén central'
+        : regresa ? `Regresando a ${destinoDeRetorno(v.id) || 'un almacén'}`
         : actividad ? `${actividad.texto}${actividad.hasta ? ' hasta ' + fecha(actividad.hasta) : ''}` : estadoVehiculo(v.estado);
       const averiaDeLaUnidad = averiasVigentes.get(v.id);
       return { titulo: `${v.id} · ${ETIQUETA_TIPO[v.tipo] || v.tipo}`,
@@ -512,7 +529,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           `Última publicación ${fecha(fotoObservada?.reloj)}`],
         nodo: `Nodo (${v.ubicacion.x}, ${v.ubicacion.y})`,
         estado: v.retornando ? estadoDeUnidad(v) : textoActividad,
-        estadoClave: (v.retornando || regresa) ? 'EN_RUTA' : v.estado,      
+        estadoClave: (v.retornando || regresa) && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado)
+          ? 'EN_RUTA' : v.estado,
         carga: `${numero(v.cargaAbordo)} / ${numero(v.capacidad)}`,
         estadoCarga: ETIQUETAS_CARGA[estadoDeCarga(v)],
         publicacion: fecha(fotoObservada?.reloj) };
@@ -655,11 +673,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <rect key={`b${indice}-${n}`} x={x(nodo.x) - BLOQUEO.lado / 2} y={y(nodo.y) - BLOQUEO.lado / 2}
           width={BLOQUEO.lado} height={BLOQUEO.lado} rx=".8" fill={BLOQUEO.color}
           stroke={BLOQUEO.contorno} strokeWidth=".65" fillOpacity={BLOQUEO.opacidad}><title>{`Bloqueo activo hasta ${fecha(bloqueo.fin)}`}</title></rect>))}
-      {[...trayectosParaGiro.entries()].flatMap(([id, trayecto]) =>
-        trayecto.tramos.flatMap((tramo, indice) => tramo.origen.hito === 'RETORNO' ? [
-          <polyline key={`retorno-${id}-${indice}`} points={tramo.camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ')}
-            fill="none" stroke="#64748b" strokeWidth="1.5" strokeDasharray="3 2" opacity=".65"
-            pointerEvents="none"><title>{`Retorno al almacén · ${id}`}</title></polyline>] : []))}
       {segmentosDibujados.map(({ ruta, camino, recorrido, terminada, clave, desfase }) => {
         const coordenadas = camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ');
         const resaltada = ruta.id === rutaSeleccionada || ruta.id === rutaEnFoco;
@@ -684,9 +697,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
             className={`trazo-visible ${segmento.recorrido ? 'trazo-recorrido' : 'trazo-pendiente'}`}
             fill="none" points={segmento.camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ')} />)}
           <polyline className="trazo-interaccion" fill="none" tabIndex="0" role="img"
-            aria-label={`${retorno.vehiculoId}: regreso al almacén central sin entregas programadas`}
+            aria-label={`${retorno.vehiculoId}: regreso a ${destinoDeRetorno(retorno.vehiculoId) || 'un almacén'} sin entregas programadas`}
             points={retorno.camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ')}>
-            <title>{`${retorno.vehiculoId} · Regreso al almacén central`}</title>
+            <title>{`${retorno.vehiculoId} · Regreso a ${destinoDeRetorno(retorno.vehiculoId) || 'un almacén'}`}</title>
           </polyline>
         </g>)}
       {puntos.map(({ ruta, parada, estado, orden, ultima }, indice) => <g key={`p${ruta.id}-${indice}`}
@@ -851,7 +864,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <div className="leyenda">
           <span><svg className="leyenda-trazo" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Ruta pendiente (color de su unidad)</span>
           <span><svg className="leyenda-trazo leyenda-trazo-recorrido" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Tramo ya recorrido</span>
-          <span><svg className="leyenda-trazo leyenda-retorno" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4h26" /></svg> Regreso al central sin entregas</span>
+          <span><svg className="leyenda-trazo leyenda-retorno" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4h26" /></svg> Regreso al almacén sin entregas</span>
           <span>☕ Refrigerio: la unidad permanece detenida</span>
           <span><i className="punto punto-salida" /> S: salida</span>
           <span><i className="punto punto-llegada" /> Números: orden de entrega (aro: última)</span>

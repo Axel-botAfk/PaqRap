@@ -26,7 +26,7 @@ public record Trayecto(String unidadId, List<Paso> pasos) {
     /** Qué ocurre en cada punto del recorrido. */
     public enum Hito {
         SALIDA, ALMACEN, CARGA, ENTREGA, FIN_ENTREGA, CORTE,
-        RETORNO, INICIO_RETORNO, FIN_RETORNO
+        INICIO_RETORNO, FIN_RETORNO
     }
 
     /**

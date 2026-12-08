@@ -451,12 +451,21 @@ final class EjecucionesService {
                                     clave -> new ArrayList<>()).addAll(trayecto.pasos());
                             // Distancia entre hitos consecutivos; la carga en almacén inicia otro viaje.
                             var previa = ultimaPosicion.get(trayecto.vehiculoId());
+                            LocalDateTime instantePrevio = desde;
+                            double velocidad = flota.stream().filter(v -> v.getId().equals(trayecto.vehiculoId()))
+                                    .findFirst().orElseThrow().getVelocidadKmH();
                             double km = kmRecorridos.getOrDefault(trayecto.vehiculoId(), 0.0);
                             for (var paso : trayecto.pasos()) {
-                                if (previa != null) km += Math.abs(paso.ubicacion().x() - previa.x())
-                                        + Math.abs(paso.ubicacion().y() - previa.y());
+                                if (previa != null && !previa.equals(paso.ubicacion())) {
+                                    double recorridos = ruteo.calcularKm(
+                                            new com.paqrap.modelo.Ubicacion(previa.x(), previa.y()),
+                                            new com.paqrap.modelo.Ubicacion(paso.ubicacion().x(), paso.ubicacion().y()),
+                                            instantePrevio, velocidad);
+                                    if (Double.isFinite(recorridos)) km += recorridos;
+                                }
                                 if (paso.hito().equals("CARGA")) km = 0.0;
                                 previa = paso.ubicacion();
+                                instantePrevio = paso.instante();
                             }
                             kmRecorridos.put(trayecto.vehiculoId(), km);
                             if (previa != null) ultimaPosicion.put(trayecto.vehiculoId(), previa);
@@ -475,7 +484,8 @@ final class EjecucionesService {
                         if (ventana.desde == null) ventana.desde = ejecucion.ventanaHasta;
                         for (TrayectoVista trayecto : ventana.trayectosIteracion) {
                             for (var paso : trayecto.pasos()) {
-                                if ((!paso.hito().equals("CARGA") && !paso.hito().equals("ALMACEN"))
+                                if ((!paso.hito().equals("CARGA") && !paso.hito().equals("ALMACEN")
+                                        && !paso.hito().equals("FIN_RETORNO"))
                                         || paso.instante().isAfter(reloj)) continue;
                                 almacenesBase.stream().filter(a ->
                                         Vistas.coordenada(a.getUbicacion()).equals(paso.ubicacion()))

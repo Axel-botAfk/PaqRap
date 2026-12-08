@@ -89,7 +89,7 @@ public final class ApiModels {
             Double kmAlOrigen,
             /** Km recorridos desde la última carga en almacén, sumados entre hitos del trayecto. */
             Double kmRecorridos,
-            String retornoId, boolean retornando
+            String retornoId, boolean retornando,
             /** Fin de una atención ya iniciada; no confundir con una detención sin plan. */
             LocalDateTime disponibleDesde
     ) {
@@ -97,17 +97,18 @@ public final class ApiModels {
                              int capacidad, int cargaAbordo, String origenId, Double minutosAlOrigen,
                              Double kmAlOrigen, Double kmRecorridos) {
             this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, origenId, minutosAlOrigen,
-                    kmAlOrigen, kmRecorridos, null);
+                    kmAlOrigen, kmRecorridos, null, false, null);
         }
         public VehiculoVista(String id, String tipo, Coordenada ubicacion, String estado,
                              int capacidad, int cargaAbordo) {
-            this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, null, null, null, null, null, false);
+            this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, null, null, null, null,
+                    null, false, null);
         }
         public VehiculoVista(String id, String tipo, Coordenada ubicacion, String estado,
                 int capacidad, int cargaAbordo, String origenId, Double minutosAlOrigen,
-                Double kmAlOrigen, Double kmRecorridos) {
+                Double kmAlOrigen, Double kmRecorridos, LocalDateTime disponibleDesde) {
             this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, origenId,
-                    minutosAlOrigen, kmAlOrigen, kmRecorridos, null, false);
+                    minutosAlOrigen, kmAlOrigen, kmRecorridos, null, false, disponibleDesde);
         }
     }
 

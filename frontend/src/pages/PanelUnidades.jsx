@@ -114,7 +114,8 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
           </span>
           <span className="l2">
             <span className="sub ut-estado-ubicacion"><span className={`ut-disponibilidad estado-${fila.estado?.toLowerCase()}`}>
-              {fila.retornando ? 'Retornando al almacén' : estadoVehiculo(fila.estado)}</span>{fila.ubicacion && <span className="ut-ubicacion">
+              {fila.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(fila.estado)
+                ? 'Retornando al almacén' : estadoVehiculo(fila.estado)}</span>{fila.ubicacion && <span className="ut-ubicacion">
               <IconoUI nombre="ubicacion" size={13} />({fila.ubicacion.x}, {fila.ubicacion.y})</span>}</span>
             <span className="sub ut-pedidos-resumen"><IconoUI nombre="pedidos" size={13} />{fila.pedidos.length
               ? `${numero(fila.pedidos.length)} pedido(s) · ${numero(fila.productos)} producto(s)`

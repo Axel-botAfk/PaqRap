@@ -58,9 +58,9 @@ class RetornoAutomaticoTest {
         assertEquals(new Ubicacion(3, 0), finalizadas.get(0).getUbicacion());
         assertEquals(0, finalizadas.get(0).getCargaABordo());
         assertTrue(pasos.stream().flatMap(t -> t.pasos().stream())
-                .anyMatch(p -> p.hito() == Trayecto.Hito.RETORNO));
+                .anyMatch(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO));
         assertTrue(pasos.stream().flatMap(t -> t.pasos().stream())
-                .anyMatch(p -> p.hito() == Trayecto.Hito.ALMACEN
+                .anyMatch(p -> p.hito() == Trayecto.Hito.FIN_RETORNO
                         && p.ubicacion().equals(new Ubicacion(3, 0))));
     }
 
@@ -75,6 +75,57 @@ class RetornoAutomaticoTest {
                 new Ubicacion(5, 5));
         assertEquals(sinEntregas.getUbicacion(), correr(null, new ArrayList<>(), new ArrayList<>(),
                 List.of(sinEntregas), List.of()).get(0).getUbicacion());
+    }
+
+    @Test void entregaSobreAlmacenPublicaLlegadaSinKmDeRetornoInventados() {
+        Almacen intermedio = Almacen.intermedio("I", new Ubicacion(2, 0), 10);
+        List<Trayecto> trayectos = new ArrayList<>();
+        List<Vehiculo> finales = correr(intermedio, trayectos, new ArrayList<>(),
+                List.of(new Vehiculo("TA01", TipoVehiculo.AUTO, EstadoVehiculo.DISPONIBLE,
+                        central.getUbicacion())),
+                List.of(new Pedido("P1", "c1", intermedio.getUbicacion(), 1, inicio, 8)));
+        assertEquals(intermedio.getUbicacion(), finales.get(0).getUbicacion());
+        assertTrue(trayectos.stream().flatMap(t -> t.pasos().stream())
+                .anyMatch(p -> p.hito() == Trayecto.Hito.FIN_RETORNO
+                        && p.ubicacion().equals(intermedio.getUbicacion())));
+        assertFalse(trayectos.stream().flatMap(t -> t.pasos().stream())
+                .anyMatch(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO));
+    }
+
+    @Test void nuevaCargaEnOtroAlmacenRecibeElSobranteSoloAlLlegar() {
+        Almacen intermedio = Almacen.intermedio("I", new Ubicacion(2, 0), 10);
+        Pedido pedido = new Pedido("P1", "c1", new Ubicacion(3, 0), 1, inicio, 8);
+        Vehiculo unidad = new Vehiculo("TA01", TipoVehiculo.AUTO,
+                EstadoVehiculo.DISPONIBLE, central.getUbicacion())
+                .tras(central.getUbicacion(), inicio, 1);
+        List<Trayecto> trayectos = new ArrayList<>();
+        int[] stockFinal = {-1};
+        var simulador = new Simulador((estado, parametros) -> {
+            Solucion solucion = new Solucion();
+            if (!estado.getPedidos().isEmpty()) {
+                Ruta ruta = new Ruta("R1", intermedio, estado.getVehiculos().get(0));
+                ruta.insertarPedido(0, estado.getPedidos().get(0));
+                solucion.agregarRuta(ruta);
+            }
+            return solucion;
+        }, (a, b, salida, velocidad) -> Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()),
+                List.of(central, intermedio), new Parametros(1, .3, 42),
+                Duration.ofMinutes(30), false).observadoPor(new Observador() {
+                    public void alPlanificar(LocalDateTime reloj, EstadoOperacion estado,
+                            Solucion plan, MedicionDePlanificacion medicion, AvanceDeLaOperacion avance) { }
+                    public void alEjecutar(LocalDateTime desde, LocalDateTime hasta, List<Trayecto> pasos) {
+                        trayectos.addAll(pasos);
+                    }
+                    public void alActualizarInventario(LocalDateTime reloj, List<Almacen> almacenes) {
+                        stockFinal[0] = almacenes.stream().filter(a -> a.getId().equals("I"))
+                                .findFirst().orElseThrow().getStockInicial();
+                    }
+                });
+        simulador.correr(inicio, Duration.ofHours(4), List.of(pedido), List.of(unidad));
+
+        assertEquals(10, stockFinal[0]); // 10 inicial + 1 recibido - 1 cargado.
+        assertTrue(trayectos.stream().flatMap(t -> t.pasos().stream())
+                .anyMatch(p -> p.hito() == Trayecto.Hito.ALMACEN && p.cargaAbordo() == 0));
     }
 
     @Test void conservaSobranteHastaLlegarYLoDevuelveSinDuplicarInventario() {
@@ -120,7 +171,9 @@ class RetornoAutomaticoTest {
         assertEquals(9, inventarioFinal.stream().filter(a -> a.getId().equals("I"))
                 .findFirst().orElseThrow().getStockInicial());
         assertTrue(trayectos.stream().flatMap(t -> t.pasos().stream())
-                .anyMatch(p -> p.hito() == Trayecto.Hito.RETORNO && p.cargaAbordo() == 1));
+                .anyMatch(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO && p.cargaAbordo() == 1));
+        assertTrue(trayectos.stream().flatMap(t -> t.pasos().stream())
+                .anyMatch(p -> p.hito() == Trayecto.Hito.FIN_RETORNO && p.cargaAbordo() == 0));
         assertEquals(4.0, resumen.distanciaTotalKm(), 0.001);
         assertEquals(4.0 * unidad.getCostoPorKm(), resumen.costoTotal(), 0.001);
     }
@@ -134,9 +187,10 @@ class RetornoAutomaticoTest {
         List<Vehiculo> finales = correr(null, trayectos, retornos, List.of(unidad),
                 List.of(pedido), Duration.ofMinutes(10));
         assertTrue(retornos.stream().anyMatch(m -> "CENTRAL".equals(m.get("TA01"))));
-        assertTrue(trayectos.stream().flatMap(t -> t.pasos().stream())
-                .anyMatch(p -> p.hito() == Trayecto.Hito.RETORNO
-                        && p.ubicacion().x() > 0 && p.ubicacion().x() < 20));
+        assertTrue(trayectos.stream().anyMatch(t ->
+                t.pasos().stream().anyMatch(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO)
+                && t.pasos().stream().anyMatch(p -> p.hito() == Trayecto.Hito.CORTE
+                        && p.ubicacion().x() > 0 && p.ubicacion().x() < 20)));
         assertEquals(central.getUbicacion(), finales.get(0).getUbicacion());
     }
 
@@ -170,7 +224,7 @@ class RetornoAutomaticoTest {
         simulador.correr(inicio, Duration.ofHours(3), List.of(pedido), List.of(unidad));
         assertEquals(pedido.getDestino(), finales.get(0).getUbicacion());
         assertFalse(trayectos.stream().flatMap(t -> t.pasos().stream())
-                .anyMatch(p -> p.hito() == Trayecto.Hito.RETORNO));
+                .anyMatch(p -> p.hito() == Trayecto.Hito.INICIO_RETORNO));
     }
 
     @Test void nuevaAsignacionInterrumpeRetornoSinPerderLaEntrega() {

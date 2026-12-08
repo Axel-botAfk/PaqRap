@@ -69,4 +69,3 @@ class ContinuidadEntregaTest {
     }
     private Vehiculo auto(String id) { return new Vehiculo(id, TipoVehiculo.AUTO, EstadoVehiculo.DISPONIBLE, CENTRAL.getUbicacion()); }
 }
-

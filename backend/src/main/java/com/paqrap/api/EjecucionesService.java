@@ -203,7 +203,10 @@ final class EjecucionesService {
         ejecucion.inventario = new InventarioVista(request.inicio(),
                 datos.almacenes().stream().map(Vistas::stock).toList());
         // La flota se fija al crear la corrida: el mantenimiento posterior no la altera.
-        ejecucion.flota = flota.vigente();
+        var flotaBase = flota.vigente();
+        var agenda = new com.paqrap.modelo.AgendaRefrigerios(flotaBase,
+                request.semilla() == null ? 20260901L : request.semilla());
+        ejecucion.flota = flotaBase.stream().map(v -> v.conRefrigerio(agenda.horario(v.getId()))).toList();
         entrada.ventas().stream().map(Pedido::getId).filter(p -> p.startsWith("MAN-"))
                 .forEach(ejecucion.pedidosManuales::add);
         ejecuciones.put(id, ejecucion);
@@ -223,6 +226,33 @@ final class EjecucionesService {
         synchronized (ejecucion) {
             return conRitmo(ejecucion.vista, ritmoVista(ejecucion));
         }
+    }
+
+    /** Agenda individual por fecha visible; no se envía el horizonte anual de operación diaria. */
+    ApiModels.AgendaRefrigeriosVista refrigerios(UUID id, java.time.LocalDate fecha) {
+        Ejecucion e = obtener(id);
+        if (fecha.isBefore(e.inicio.toLocalDate())
+                || fecha.isAfter(e.inicio.plus(e.horizonte).toLocalDate())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "FECHA_FUERA_HORIZONTE",
+                    "La fecha debe pertenecer a la corrida.");
+        }
+        // Incluye los días contiguos para interpolar trayectos que cruzan medianoche.
+        LocalDateTime desde = fecha.minusDays(1).atStartOfDay();
+        LocalDateTime hasta = fecha.plusDays(2).atStartOfDay();
+        List<ApiModels.RefrigerioUnidadVista> intervalos = new ArrayList<>();
+        for (long turno = com.paqrap.modelo.Turnos.indiceDeTurno(desde);
+                com.paqrap.modelo.Turnos.inicioDelTurno(turno).isBefore(hasta); turno++) {
+            for (Vehiculo v : e.flota) {
+                LocalDateTime inicio = v.getHorarioRefrigerio().inicio(turno);
+                LocalDateTime fin = inicio.plusHours(1);
+                if (inicio.isBefore(hasta) && fin.isAfter(desde)) {
+                    intervalos.add(new ApiModels.RefrigerioUnidadVista(v.getId(), inicio, fin));
+                }
+            }
+        }
+        intervalos.sort(java.util.Comparator.comparing(ApiModels.RefrigerioUnidadVista::inicio)
+                .thenComparing(ApiModels.RefrigerioUnidadVista::unidadId));
+        return new ApiModels.AgendaRefrigeriosVista("ESCALONADO", fecha, List.copyOf(intervalos));
     }
 
     List<ApiModels.CorridaActivaVista> activas(Escenario escenario) {
@@ -777,10 +807,10 @@ final class EjecucionesService {
                             Double kmOrigen = null;
                             if (origen != null && v.getEstado() != EstadoVehiculo.AVERIADO
                                     && v.getEstado() != EstadoVehiculo.EN_MANTENIMIENTO) {
-                                double km = ruteo.calcularKm(v.getUbicacion(), origen.getUbicacion(), reloj, v.getVelocidadKmH());
+                                double km = ruteo.calcularKm(v.getUbicacion(), origen.getUbicacion(), reloj, v);
                                 if (Double.isFinite(km)) kmOrigen = km;
                                 if (Double.isFinite(km)) minutos = (double) Duration.between(reloj,
-                                        com.paqrap.modelo.Turnos.avanzar(reloj, km / v.getVelocidadKmH())).toMillis() / 60000;
+                                        v.avanzar(reloj, km / v.getVelocidadKmH())).toMillis() / 60000;
                             }
                             var base = Vistas.vehiculo(v);
                             return new VehiculoVista(base.id(), base.tipo(), base.ubicacion(), base.estado(),
@@ -949,6 +979,15 @@ final class EjecucionesService {
         if (ventana.hasta == null || ventana.vehiculos == null) return;
         EjecucionVista siguiente;
         synchronized (ejecucion) {
+            // Pausar durante el cálculo también debe detener la siguiente publicación.
+            // wait libera el monitor para que reanudar/cancelar puedan entrar.
+            while (ejecucion.marcapasos.pausada() && ejecucion.vista.estado() != Estado.CANCELADA) {
+                try { ejecucion.wait(100); }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new CancellationException("Ejecución interrumpida en pausa");
+                }
+            }
             if (ejecucion.vista.estado() == Estado.CANCELADA) return;
             ejecucion.marcapasos.publicar((int) Math.max(1, limites - ejecucion.limitesPublicados));
             ejecucion.limitesPublicados = limites;

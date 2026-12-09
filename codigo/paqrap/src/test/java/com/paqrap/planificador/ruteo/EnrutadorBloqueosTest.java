@@ -16,6 +16,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EnrutadorBloqueosTest {
+    @Test
+    void elRefrigerioIndividualCambiaLaHoraDePasoPorUnBloqueo() {
+        var salida = LocalDateTime.of(2026, 9, 1, 7, 59);
+        var a = new com.paqrap.modelo.Vehiculo("A", TipoVehiculo.AUTO,
+                com.paqrap.modelo.EstadoVehiculo.DISPONIBLE, new Ubicacion(10, 10))
+                .conRefrigerio(t -> com.paqrap.modelo.Turnos.inicioDelTurno(t).plusHours(1));
+        var b = new com.paqrap.modelo.Vehiculo("B", TipoVehiculo.AUTO,
+                com.paqrap.modelo.EstadoVehiculo.DISPONIBLE, new Ubicacion(10, 10))
+                .conRefrigerio(t -> com.paqrap.modelo.Turnos.inicioDelTurno(t).plusHours(5));
+        var destino = new Ubicacion(30, 10);
+        // B pasa por x=20 a las 08:14; A llegaría después de su pausa, con el nodo ya cerrado.
+        var temprano = new EnrutadorBloqueos(new MapaBloqueos(List.of(Bloqueo.dePoligonal(
+                salida.plusMinutes(21), salida.plusHours(4),
+                List.of(new Ubicacion(20, 10), new Ubicacion(20, 10))))));
+        assertEquals(20, temprano.calcularKm(b.getUbicacion(), destino, salida, b));
+        assertEquals(22, temprano.calcularKm(a.getUbicacion(), destino, salida, a));
+        assertFalse(temprano.camino(a.getUbicacion(), destino, salida, a).contains(new Ubicacion(20, 10)));
+    }
     private static final YearMonth PERIODO = YearMonth.of(2026, 9);
     private static final LocalDateTime AHORA = PERIODO.atDay(8).atTime(8, 0);
 

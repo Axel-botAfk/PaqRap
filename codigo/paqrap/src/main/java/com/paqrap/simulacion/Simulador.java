@@ -735,7 +735,7 @@ public final class Simulador {
                     // El acondicionamiento sí se pasa del corte: la unidad está dentro de las
                     // instalaciones del cliente y no se la puede mandar a otra parte.
                     libre = pedido.pagaAcondicionamiento()
-                            ? Turnos.avanzar(
+                            ? unidad.avanzar(
                                     llegada, Evaluador.HORAS_ACONDICIONAMIENTO_POR_ENTREGA)
                             : llegada;
                     pasos.add(new Trayecto.Paso(posicion, llegada, Trayecto.Hito.ENTREGA,
@@ -969,7 +969,7 @@ public final class Simulador {
             return new Avance(origen, salida, 0.0, false);
         }
 
-        LocalDateTime llegada = Turnos.avanzar(salida, kilometros / unidad.getVelocidadKmH());
+        LocalDateTime llegada = unidad.avanzar(salida, kilometros / unidad.getVelocidadKmH());
         if (!llegada.isAfter(corte)) {
             return new Avance(destino, llegada, kilometros, true);
         }
@@ -988,7 +988,7 @@ public final class Simulador {
             boolean terminaLaCuadra
     ) {
         List<Ubicacion> camino = distancias.camino(
-                origen, destino, salida, unidad.getVelocidadKmH());
+                origen, destino, salida, unidad);
         if (camino.isEmpty()) {
             return new Avance(origen, salida, 0.0, false);
         }
@@ -999,11 +999,11 @@ public final class Simulador {
         double kilometros = 0.0;
 
         for (int i = 1; i < camino.size(); i++) {
-            LocalDateTime siguiente = Turnos.avanzar(instante, horasPorCuadra);
+            LocalDateTime siguiente = unidad.avanzar(instante, horasPorCuadra);
             boolean despuesDelCorte = siguiente.isAfter(corte);
             // Solo termina la cuadra si de verdad avanzó en ella antes del corte: no si el
             // refrigerio la tenía detenida desde la esquina.
-            if (despuesDelCorte && !(terminaLaCuadra && !Turnos.avanzar(instante, UN_SEGUNDO_EN_HORAS).isAfter(corte))) {
+            if (despuesDelCorte && !(terminaLaCuadra && !unidad.avanzar(instante, UN_SEGUNDO_EN_HORAS).isAfter(corte))) {
                 break;
             }
             posicion = camino.get(i);
@@ -1392,13 +1392,13 @@ public final class Simulador {
 
             for (Almacen almacen : almacenes) {
                 double alAlmacen = distancias.calcularKm(
-                        unidad.getUbicacion(), almacen.getUbicacion(), libre, velocidad);
+                        unidad.getUbicacion(), almacen.getUbicacion(), libre, unidad);
                 if (Double.isInfinite(alAlmacen)) {
                     continue;
                 }
                 LocalDateTime carga = Evaluador.sumarHoras(libre, alAlmacen / velocidad);
                 double alCliente = distancias.calcularKm(
-                        almacen.getUbicacion(), pedido.getDestino(), carga, velocidad);
+                        almacen.getUbicacion(), pedido.getDestino(), carga, unidad);
                 if (Double.isInfinite(alCliente)) {
                     continue;
                 }
@@ -1546,7 +1546,7 @@ public final class Simulador {
     private double recorrido(Ubicacion origen, Ubicacion destino, LocalDateTime salida, Vehiculo unidad) {
         return origen.equals(destino)
                 ? 0.0
-                : distancias.calcularKm(origen, destino, salida, unidad.getVelocidadKmH());
+                : distancias.calcularKm(origen, destino, salida, unidad);
     }
 
     /** Kilómetros y costo realmente incurridos, incluidos los traslados sin carga. */

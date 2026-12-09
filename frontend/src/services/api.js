@@ -47,6 +47,7 @@ export const api = {
     ? `/api/ejecuciones/activas?escenario=${encodeURIComponent(escenario)}` : '/api/ejecuciones/activas'),
   consultar: (id) => solicitud(`/api/ejecuciones/${encodeURIComponent(id)}`),
   inventario: (id) => solicitud(`/api/ejecuciones/${encodeURIComponent(id)}/inventario`),
+  refrigerios: (id, fecha) => solicitud(`/api/ejecuciones/${encodeURIComponent(id)}/refrigerios?fecha=${encodeURIComponent(fecha)}`),
   averias: (id) => solicitud(`/api/ejecuciones/${encodeURIComponent(id)}/averias`),
   registrarAveria: (id, datos) => solicitud(`/api/ejecuciones/${encodeURIComponent(id)}/averias`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos)

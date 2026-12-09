@@ -178,7 +178,8 @@ export function prepararTrayectos(trayectos, aMs, bloqueados = new Set(), horari
     for (let i = 1; i < pasos.length; i++) {
       const origen = pasos[i - 1];
       const destino = pasos[i];
-      tramos.push({ origen, destino, pausas: pausasEntre(origen.ms, destino.ms, horarioRefrigerio),
+      tramos.push({ origen, destino, pausas: pausasEntre(origen.ms, destino.ms,
+        horarioRefrigerio instanceof Map ? horarioRefrigerio.get(trayecto.vehiculoId) : horarioRefrigerio),
         camino: caminoEnGrilla(origen.ubicacion, destino.ubicacion, bloqueados) });
     }
     return [trayecto.vehiculoId, { pasos, tramos }];

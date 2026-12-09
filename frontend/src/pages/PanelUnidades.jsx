@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { agruparRefrigerios, pausaDeUnidad } from '../refrigerio.js';
+import { aMs, aIso } from '../reloj.js';
 import { numero, decimal, tipoVehiculo, estadoVehiculo, fecha, hora } from '../formato.js';
 import { filasDeUnidades, ordenarUnidades, filtrarUnidades, ORDENES, RANGOS_KM } from '../unidades.js';
 import { etiquetasDeCarga } from '../carga.js';
@@ -17,7 +19,8 @@ import DibujoVehiculo from '../components/DibujoVehiculo.jsx';
  * inventa esa interpolación y declara de cuándo es el dato.
  */
 export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada, alSeleccionar,
-  reloj, trayectos = null, umbrales = UMBRALES_POR_OMISION }) {
+  reloj, trayectos = null, umbrales = UMBRALES_POR_OMISION, agendaRefrigerios }) {
+  const horarios = useMemo(() => agruparRefrigerios(agendaRefrigerios), [agendaRefrigerios]);
   const ETIQUETAS_CARGA = etiquetasDeCarga(umbrales.carga);
   const [orden, setOrden] = useState('ocupacion-desc');
   const [abierta, setAbierta] = useState(null);
@@ -99,6 +102,7 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
 
     <div className="lista-unidades">{filas.map(fila => {
       const averia = fila.estado === 'AVERIADO' ? averias?.get(fila.id) : null;
+      const comida = pausaDeUnidad(fila, aMs(reloj), horarios);
       const activa = seleccionada === fila.id;
       return <div key={fila.id} className={`ut ${activa ? 'ut-activa' : ''}`}
         ref={nodo => { nodo ? filaRef.current.set(fila.id, nodo) : filaRef.current.delete(fila.id); }}>
@@ -113,8 +117,9 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
               : `${numero(fila.cargaAbordo)} / ${numero(fila.capacidad)} · ${fila.porcentaje} %`}</span>
           </span>
           <span className="l2">
-            <span className="sub ut-estado-ubicacion"><span className={`ut-disponibilidad estado-${fila.estado?.toLowerCase()}`}>
-              {fila.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(fila.estado)
+            <span className="sub ut-estado-ubicacion"><span className={`ut-disponibilidad estado-${comida ? 'refrigerio' : fila.estado?.toLowerCase()}`}>
+              {comida ? `🍔 En refrigerio hasta ${hora(aIso(comida.hasta))}`
+                : fila.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(fila.estado)
                 ? 'Retornando al almacén' : estadoVehiculo(fila.estado)}</span>{fila.ubicacion && <span className="ut-ubicacion">
               <IconoUI nombre="ubicacion" size={13} />({fila.ubicacion.x}, {fila.ubicacion.y})</span>}</span>
             <span className="sub ut-pedidos-resumen"><IconoUI nombre="pedidos" size={13} />{fila.pedidos.length

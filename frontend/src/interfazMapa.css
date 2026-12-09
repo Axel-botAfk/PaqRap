@@ -91,8 +91,8 @@
 .ui-encuadrada.mapview .mapa-reproductor button.reproduccion-principal { width: auto; min-width: 84px; height: 30px; }
 /* Cuatro tiempos arriba; el reproductor se superpone solo al abrirlo. */
 .ui-encuadrada.mapview .mapa-relojes {
-  display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; min-width: 0;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0;
+  overflow: visible;
 }
 .ui-encuadrada.mapview .reloj-compacto {
   display: inline-flex; align-items: center; flex: 0 0 auto; gap: 8px;
@@ -217,8 +217,11 @@
   border: 1px solid #c7d2fe; border-radius: 8px; background: #f5f6ff; color: #24347b;
   font-size: 11px; font-weight: 600; white-space: nowrap; }
 .refrigerio-indicador.refrigerio-activo { color: #fff; background: #24347b; border-color: #24347b; }
-.mapa-refrigerio circle { fill: #24347b; stroke: white; stroke-width: 1.2; }
-.mapa-refrigerio path { fill: none; stroke: white; stroke-width: .9; stroke-linecap: round; stroke-linejoin: round; }
+.mapa-refrigerio .refrigerio-marco { fill: #fff8ed; stroke: #24347b; stroke-width: 1; }
+.mapa-refrigerio .refrigerio-pan { fill: #c88e54; stroke: #795235; stroke-width: .5; }
+.mapa-refrigerio .refrigerio-relleno { fill: none; stroke: #68452f; stroke-width: 1.5; stroke-linecap: round; }
+.mapa-refrigerio .refrigerio-cantidad { font-size: 6px; font-weight: 800; fill: #24347b; stroke: white; stroke-width: 1.5; paint-order: stroke; }
+.ut-disponibilidad.estado-refrigerio { color: #24347b; background: #fff8ed; border: 1px solid #d7c7af; }
 @media (max-width: 700px) {
   .mapa-relojes { flex-wrap: wrap; }
   .refrigerio-indicador { margin-left: auto; padding: 3px 7px; font-size: 9px; }

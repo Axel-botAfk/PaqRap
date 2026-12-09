@@ -1,6 +1,7 @@
 package com.paqrap.planificador.ruteo;
 
 import com.paqrap.modelo.Ubicacion;
+import com.paqrap.modelo.Vehiculo;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -29,6 +30,14 @@ public interface CalculadorDistancia {
             LocalDateTime instanteSalida,
             double velocidadKmH
     );
+
+    default double calcularKm(Ubicacion origen, Ubicacion destino, LocalDateTime salida, Vehiculo unidad) {
+        return calcularKm(origen, destino, salida, unidad.getVelocidadKmH());
+    }
+
+    default List<Ubicacion> camino(Ubicacion origen, Ubicacion destino, LocalDateTime salida, Vehiculo unidad) {
+        return camino(origen, destino, salida, unidad.getVelocidadKmH());
+    }
 
     /**
      * Esquinas que recorre la unidad, en orden, desde el origen hasta el destino.

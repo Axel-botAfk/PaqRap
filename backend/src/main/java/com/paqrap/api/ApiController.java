@@ -162,6 +162,13 @@ class ApiController {
     @GetMapping("/ejecuciones/{id}")
     EjecucionVista consultar(@PathVariable UUID id) { return ejecuciones.consultar(id); }
 
+    @GetMapping("/ejecuciones/{id}/refrigerios")
+    ApiModels.AgendaRefrigeriosVista refrigerios(@PathVariable UUID id,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(
+                    iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fecha) {
+        return ejecuciones.refrigerios(id, fecha);
+    }
+
     @GetMapping("/ejecuciones/activas")
     List<CorridaActivaVista> activas(@RequestParam(required = false) Escenario escenario) {
         return ejecuciones.activas(escenario);

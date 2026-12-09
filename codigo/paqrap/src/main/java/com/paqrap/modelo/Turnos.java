@@ -28,13 +28,10 @@ import java.time.LocalDateTime;
  * de modo que <b>cada turno de ocho horas rinde siete de operación</b>.
  *
  * El caso exige que esa hora caiga <b>dentro</b> de la jornada y <b>al menos una hora antes o
- * una hora después de un cambio de turno</b>, así que no puede ir pegada al relevo. Se fija a
- * las cuatro horas de iniciado el turno —11:00, 19:00 y 03:00—, que deja cuatro horas de margen
- * con el cambio anterior y tres con el siguiente.
- *
- * El caso no dice la hora exacta y para el dimensionamiento de la flota da igual: lo que importa
- * es que de cada ocho horas se pierda una. Fijarla al medio del turno es la elección que cumple
- * la restricción con más holgura por los dos lados.
+ * una hora después de un cambio de turno</b>, así que no puede ir pegada al relevo.
+ * Las corridas web asignan {@link AgendaRefrigerios}: una hora individual y escalonada,
+ * con inicio entre una y seis horas después del relevo. La política fija de 11:00, 19:00 y
+ * 03:00 se conserva para consumidores que no especifican una agenda.
  *
  * <h2>Cómo se usa</h2>
  *
@@ -45,6 +42,10 @@ import java.time.LocalDateTime;
  * llegaba: es justamente el efecto que hay que capturar.
  */
 public final class Turnos {
+    @FunctionalInterface
+    public interface Horario { LocalDateTime inicio(long turno); }
+    /** Política anterior para consumidores que no especifican agenda individual. */
+    public static final Horario HORARIO_FIJO = Turnos::refrigerioDelTurno;
     /** Hora a la que empieza el primer turno del día. */
     public static final int HORA_DE_INICIO = 7;
 
@@ -83,6 +84,10 @@ public final class Turnos {
      * @param horasDeOcupacion  tiempo de trabajo puro, sin refrigerios.
      */
     public static LocalDateTime avanzar(LocalDateTime desde, double horasDeOcupacion) {
+        return avanzar(desde, horasDeOcupacion, HORARIO_FIJO);
+    }
+
+    public static LocalDateTime avanzar(LocalDateTime desde, double horasDeOcupacion, Horario horario) {
         if (horasDeOcupacion <= 0) {
             return desde;
         }
@@ -90,13 +95,13 @@ public final class Turnos {
         long restante = Math.round(horasDeOcupacion * NANOS_POR_HORA);
         LocalDateTime actual = desde;
         while (restante > 0) {
-            LocalDateTime inicio = refrigerioDelTurno(indiceDeTurno(actual));
+            LocalDateTime inicio = horario.inicio(indiceDeTurno(actual));
             LocalDateTime fin = mas(inicio, HORAS_DE_REFRIGERIO);
             if (!actual.isBefore(inicio) && actual.isBefore(fin)) {
                 actual = fin; // Una replanificación dentro de la pausa no permite saltársela.
                 continue;
             }
-            if (!actual.isBefore(fin)) inicio = refrigerioDelTurno(indiceDeTurno(actual) + 1);
+            if (!actual.isBefore(fin)) inicio = horario.inicio(indiceDeTurno(actual) + 1);
             long trabajoHastaPausa = Duration.between(actual, inicio).toNanos();
             if (restante <= trabajoHastaPausa) return actual.plusNanos(restante);
             restante -= trabajoHastaPausa;

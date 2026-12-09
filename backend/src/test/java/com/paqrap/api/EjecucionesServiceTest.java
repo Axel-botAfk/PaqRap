@@ -340,6 +340,22 @@ class EjecucionesServiceTest {
         Files.writeString(datosTemporales.resolve("bloqueo.2609.txt"), "");
     }
 
+    @Test void agendaPorUnidadEsReproducibleAcotadaYValidaLaFecha() throws Exception {
+        prepararDatosMinimos();
+        servicio = crearServicio();
+        var inicio = LocalDateTime.of(2026, 9, 1, 0, 0);
+        var a = servicio.crear(new CrearEjecucionRequest(Escenario.PERIODO_5_DIAS, Algoritmo.GRASP, inicio, null, 7L)).id();
+        var primera = servicio.refrigerios(a, inicio.toLocalDate());
+        var b = servicio.crear(new CrearEjecucionRequest(Escenario.PERIODO_5_DIAS, Algoritmo.TABU, inicio, null, 7L)).id();
+        assertEquals("ESCALONADO", primera.modo());
+        assertEquals(primera, servicio.refrigerios(a, inicio.toLocalDate()));
+        assertEquals(primera, servicio.refrigerios(b, inicio.toLocalDate()));
+        assertTrue(primera.intervalos().size() <= 37 * 10);
+        assertTrue(primera.intervalos().stream().allMatch(p -> p.fin().equals(p.inicio().plusHours(1))));
+        assertThrows(ApiException.class, () -> servicio.refrigerios(a, inicio.toLocalDate().minusDays(1)));
+        assertThrows(ApiException.class, () -> servicio.refrigerios(UUID.randomUUID(), inicio.toLocalDate()));
+    }
+
     private EjecucionesService crearServicio() {
         return new EjecucionesService(new DatosService(datosTemporales.toString()),
                 new EventosWebSocket(new ObjectMapper()), reloj);

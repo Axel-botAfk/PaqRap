@@ -2,6 +2,7 @@ package com.paqrap.planificador.ruteo;
 
 import com.paqrap.modelo.Ciudad;
 import com.paqrap.modelo.Turnos;
+import com.paqrap.modelo.Vehiculo;
 import com.paqrap.modelo.Ubicacion;
 
 import java.time.LocalDateTime;
@@ -163,6 +164,16 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
             LocalDateTime instanteSalida,
             double velocidadKmH
     ) {
+        return calcularKm(origen, destino, instanteSalida, velocidadKmH, Turnos.HORARIO_FIJO);
+    }
+
+    @Override
+    public double calcularKm(Ubicacion origen, Ubicacion destino, LocalDateTime salida, Vehiculo unidad) {
+        return calcularKm(origen, destino, salida, unidad.getVelocidadKmH(), unidad.getHorarioRefrigerio());
+    }
+
+    private double calcularKm(Ubicacion origen, Ubicacion destino, LocalDateTime instanteSalida,
+                              double velocidadKmH, Turnos.Horario horario) {
         CONSULTAS++;
         if (origen.equals(destino)) {
             return 0.0;
@@ -180,15 +191,15 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
             return Double.POSITIVE_INFINITY;
         }
 
-        boolean vigente = !cruzaUnCambio(instanteSalida, pasos, velocidadKmH)
-                || siguenAbiertasAlPasar(recorrido, meta, instanteSalida, velocidadKmH);
+        boolean vigente = !cruzaUnCambio(instanteSalida, pasos, velocidadKmH, horario)
+                || siguenAbiertasAlPasar(recorrido, meta, instanteSalida, velocidadKmH, horario);
         if (vigente) {
             return pasos * Ciudad.KM_POR_ARISTA;
         }
 
         int exactos = recorrer(
                 indice(origen),
-                admisionPorHoraDePaso(instanteSalida, velocidadKmH),
+                admisionPorHoraDePaso(instanteSalida, velocidadKmH, horario),
                 null
         )[meta];
         return exactos == NO_ALCANZABLE
@@ -208,6 +219,16 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
             LocalDateTime instanteSalida,
             double velocidadKmH
     ) {
+        return camino(origen, destino, instanteSalida, velocidadKmH, Turnos.HORARIO_FIJO);
+    }
+
+    @Override
+    public List<Ubicacion> camino(Ubicacion origen, Ubicacion destino, LocalDateTime salida, Vehiculo unidad) {
+        return camino(origen, destino, salida, unidad.getVelocidadKmH(), unidad.getHorarioRefrigerio());
+    }
+
+    private List<Ubicacion> camino(Ubicacion origen, Ubicacion destino, LocalDateTime instanteSalida,
+                                   double velocidadKmH, Turnos.Horario horario) {
         if (origen.equals(destino)) {
             return List.of(origen);
         }
@@ -221,7 +242,7 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
 
         int[] anterior = new int[totalNodos];
         Arrays.fill(anterior, NO_ALCANZABLE);
-        recorrer(inicio, admisionPorHoraDePaso(instanteSalida, velocidadKmH), anterior);
+        recorrer(inicio, admisionPorHoraDePaso(instanteSalida, velocidadKmH, horario), anterior);
 
         if (anterior[meta] == NO_ALCANZABLE) {
             return List.of();
@@ -247,14 +268,14 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
             Recorrido recorrido,
             int meta,
             LocalDateTime salida,
-            double velocidadKmH
+            double velocidadKmH, Turnos.Horario horario
     ) {
         double horasPorArista = Ciudad.KM_POR_ARISTA / velocidadKmH;
         for (int nodo = recorrido.anterior()[meta];
                 recorrido.distancia()[nodo] > 0;
                 nodo = recorrido.anterior()[nodo]) {
             if (mapa.estaBloqueado(ubicacion(nodo), Turnos.avanzar(salida,
-                    recorrido.distancia()[nodo] * horasPorArista))) {
+                    recorrido.distancia()[nodo] * horasPorArista, horario))) {
                 return false;
             }
         }
@@ -262,16 +283,16 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     }
 
     /** ¿Empieza o termina algún bloqueo mientras la unidad recorre el tramo? */
-    private boolean cruzaUnCambio(LocalDateTime salida, int pasos, double velocidadKmH) {
+    private boolean cruzaUnCambio(LocalDateTime salida, int pasos, double velocidadKmH, Turnos.Horario horario) {
         double horas = pasos * Ciudad.KM_POR_ARISTA / velocidadKmH;
-        return mapa.hayCambioEntre(salida, Turnos.avanzar(salida, horas));
+        return mapa.hayCambioEntre(salida, Turnos.avanzar(salida, horas, horario));
     }
 
-    private Admision admisionPorHoraDePaso(LocalDateTime salida, double velocidadKmH) {
+    private Admision admisionPorHoraDePaso(LocalDateTime salida, double velocidadKmH, Turnos.Horario horario) {
         double horasPorArista = Ciudad.KM_POR_ARISTA / velocidadKmH;
         return (nodo, paso) -> !mapa.estaBloqueado(
                 ubicacion(nodo),
-                Turnos.avanzar(salida, paso * horasPorArista)
+                Turnos.avanzar(salida, paso * horasPorArista, horario)
         );
     }
 

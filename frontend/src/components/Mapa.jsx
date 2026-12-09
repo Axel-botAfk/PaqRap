@@ -676,11 +676,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <span>Tiempo real transcurrido</span>
         <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
       </div>
-      {ejecucion && agendaRefrigerios && <span className={`refrigerio-indicador ${unidadesComiendo.length ? 'refrigerio-activo' : ''}`}
-        role="status" title="Cantidad de unidades en refrigerio en el instante mostrado. Es una pausa programada, no una avería.">
-        <span aria-hidden="true">🍔</span>
-        {`En refrigerio: ${unidadesComiendo.length} ${unidadesComiendo.length === 1 ? 'unidad' : 'unidades'}`}
-      </span>}
     </div>
   </PanelFlotante>;
 
@@ -707,7 +702,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
 
   return <div className="mapa-lienzo">
     {/* Indicadores del instante en la franja superior; los relojes flotan sobre el mapa. */}
-    <div className="mapa-kpis" role="group" aria-label="Indicadores de la operación">{indicadores}</div>
+    <div className="mapa-kpis" role="group" aria-label="Indicadores de la operación">
+      {indicadores}
+      {ejecucion && agendaRefrigerios && <span className={`refrigerio-indicador ${unidadesComiendo.length ? 'refrigerio-activo' : ''}`}
+        role="status" title="Cantidad de unidades en refrigerio en el instante mostrado. Es una pausa programada, no una avería.">
+        <span aria-hidden="true">🍔</span>
+        {`En refrigerio: ${unidadesComiendo.length} ${unidadesComiendo.length === 1 ? 'unidad' : 'unidades'}`}
+      </span>}
+    </div>
     <div className="mapa-ventana" ref={lienzoRef}>
     <svg ref={svgRef} className={`mapa ${arrastrando ? 'mapa-arrastrando' : ''}`}
       viewBox={`${marco.x} ${marco.y} ${marco.ancho} ${marco.alto}`}

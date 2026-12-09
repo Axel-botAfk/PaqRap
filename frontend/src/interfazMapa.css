@@ -132,10 +132,11 @@
   gap: 6px; overflow: visible; min-height: 0; }
 .ui-encuadrada.mapview .panel-relojes .reloj-compacto { flex-direction: column; align-items: flex-start; gap: 2px;
   min-width: 0; padding: 5px 8px; white-space: normal; }
-.ui-encuadrada.mapview .panel-relojes .refrigerio-indicador { grid-column: 1 / -1; justify-content: center; margin: 0; }
 /* KPI de la operación en la franja superior del mapa, donde antes estaban los relojes. */
-.mapa-kpis { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; overflow-x: auto; scrollbar-width: thin; }
+.mapa-kpis { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; min-height: 32px; }
 .mapa-kpis .top-estado { margin-left: 0; }
+.mapa-kpis .refrigerio-indicador { flex: 0 0 auto; margin-left: 0; min-height: 32px;
+  box-sizing: border-box; padding: 8px 10px; font-size: 11px; }
 .kpi-producto { display: inline-flex; flex: none; align-items: center; gap: 7px; padding: 8px 10px;
   border: 1px solid #dce3ee; border-radius: 10px; background: #fff; font-size: 11px; white-space: nowrap; }
 .kpi-producto svg { flex: none; color: var(--brand-red); }

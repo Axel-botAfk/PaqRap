@@ -5,7 +5,7 @@ import { xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
   segmentosEnInstante, retornosEnInstante, rutaFinalizadaEn, orientacionEnTrayecto, orientacionEnFotogramas,
   giroMasCorto, actividadDeUnidad } from '../mapa.js';
 import { aMs, aIso } from '../reloj.js';
-import { agruparRefrigerios, refrigerioEn, pausaDeUnidad } from '../refrigerio.js';
+import { agruparRefrigerios, pausaDeUnidad } from '../refrigerio.js';
 import { bloqueosEn } from '../bloqueos.js';
 import { ocupacionDeAlmacen, COLORES_OCUPACION, ETIQUETAS_OCUPACION, NIVELES_OCUPACION } from '../ocupacion.js';
 import { esFinal } from '../services/api.js';
@@ -547,9 +547,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
 
   const DETALLE_MAXIMO = 6;
   const unidadesComiendo = vehiculosTodos.filter(unidadEnRefrigerio);
-  const siguienteComida = vehiculosTodos.filter(v => !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado))
-    .map(v => refrigerioEn(instanteMs, horariosPorUnidad.get(v.id)))
-    .filter(p => p && p.desde > instanteMs).sort((a, b) => a.desde - b.desde)[0];
   const estadoDeUnidad = v => unidadEnRefrigerio(v) ? `En refrigerio hasta ${fecha(aIso(pausaDe(v).hasta))}`
     : v.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado)
     ? `Retornando a ${destinoDeRetorno(v.id) || 'un almacén'}` : estadoVehiculo(v.estado);
@@ -701,11 +698,10 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
       </div>
       <span className="mapa-dimensiones">{anchoMapa} × {altoMapa} km · retícula de 1 km</span>
-      {(unidadesComiendo.length > 0 || siguienteComida) && <span className={`refrigerio-indicador ${unidadesComiendo.length ? 'refrigerio-activo' : ''}`}
-        role="status" title="Refrigerios escalonados por unidad y turno. Es una pausa programada, no una avería.">
+      {ejecucion && agendaRefrigerios && <span className={`refrigerio-indicador ${unidadesComiendo.length ? 'refrigerio-activo' : ''}`}
+        role="status" title="Cantidad de unidades en refrigerio en el instante mostrado. Es una pausa programada, no una avería.">
         <span aria-hidden="true">🍔</span>
-        {unidadesComiendo.length ? `En refrigerio: ${unidadesComiendo.length} unidad(es)`
-          : `Próximo refrigerio ${fechaReloj(aIso(siguienteComida.desde)).split(' ').at(-1)}`}
+        {`En refrigerio: ${unidadesComiendo.length} ${unidadesComiendo.length === 1 ? 'unidad' : 'unidades'}`}
       </span>}
     </div>
     <div className="mapa-ventana" ref={lienzoRef}>

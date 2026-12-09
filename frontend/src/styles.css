@@ -373,6 +373,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .mapa-tip-almacen { width: min(260px, calc(100% - 16px)); }
 }
 .mapa-unidad, .mapa-almacen { cursor: help; }
+.mapa-unidad-alcance { fill: transparent; pointer-events: all; }
+.mapa-menu-averia {
+  position: fixed; z-index: 9999; box-sizing: border-box; width: 218px;
+  padding: 7px; border: 1px solid #cbd5e1; border-radius: 10px;
+  background: rgba(255, 255, 255, .70); backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 7px 20px rgba(15, 23, 42, .16);
+  color: #0b1e52; font: 600 11px Archivo, sans-serif;
+}
+.mapa-menu-averia > strong { display: block; padding: 3px 7px 5px; font-size: 10px; }
+.mapa-menu-averia-unidad { display: flex; align-items: center; gap: 7px; padding: 2px 6px 6px; }
+.mapa-menu-averia-unidad select { min-width: 0; flex: 1; padding: 3px 5px; border: 1px solid #cbd5e1;
+  border-radius: 6px; background: #fff; color: #0b1e52; font: inherit; }
+.mapa-menu-averia > button { display: flex; align-items: center; width: 100%; gap: 6px;
+  padding: 5px 6px; border: 0; border-radius: 6px; background: transparent;
+  color: #0b1e52; font: inherit; text-align: left; cursor: pointer; }
+.mapa-menu-averia > button:hover, .mapa-menu-averia > button:focus-visible { background: rgba(226, 235, 247, .86); }
+.mapa-menu-averia > button > svg { flex: none; }
 .mapa-stock { stroke: #fff; stroke-width: 1.7; filter: drop-shadow(0 1px 2px rgba(10, 29, 58, .22)); }
 .mapa-stock-suficiente { fill: #098c50; }
 .mapa-stock-advertencia { fill: #f1b800; }
@@ -1243,9 +1261,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 /* Avería por tipo sobre el ícono de la unidad (D10-D13): se distingue por forma y por número. */
 .mapa-averia path { stroke: #ffffff; stroke-width: 1.6; paint-order: stroke; }
 .mapa-averia text { font: 700 6px Archivo; }
-.mapa-averia-tipo_1 path { fill: #ffb703; } .mapa-averia-tipo_1 text { fill: #3d2b00; }
-.mapa-averia-tipo_2 path { fill: #fb5607; } .mapa-averia-tipo_2 text { fill: #ffffff; }
-.mapa-averia-tipo_3 path { fill: #1d1d2b; } .mapa-averia-tipo_3 text { fill: #ffffff; }
+.mapa-averia-tipo_1 path { fill: #F97316; } .mapa-averia-tipo_1 text { fill: #171717; }
+.mapa-averia-tipo_2 path { fill: #92400E; } .mapa-averia-tipo_2 text { fill: #ffffff; }
+.mapa-averia-tipo_3 path { fill: #171717; } .mapa-averia-tipo_3 text { fill: #ffffff; }
 .leyenda-averia { width: 18px; height: 18px; flex: none; }
 
 /* ── Panel de unidades de transporte (E02-E05, E13) y su enlace con el mapa (F01) ────────── */
@@ -1294,10 +1312,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .ut-ubicacion svg, .ut-pedidos-resumen svg { flex: none; color: #6c7f9f; }
 .ut .ut-retorno { display: block; min-width: 0; color: #315585; overflow-wrap: anywhere; }
 .unidad-luz { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--luz, #8f9aac); box-shadow: 0 0 0 1px rgba(10, 29, 58, .18); }
-.ut-averia { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 999px; font: 700 9.5px Archivo; background: var(--luz-averia, #1d1d2b); color: #fff; }
-.mapa-averia-tipo_1 { --luz-averia: #ffb703; } .ut-averia.mapa-averia-tipo_1 { color: #3d2b00; }
-.mapa-averia-tipo_2 { --luz-averia: #fb5607; }
-.mapa-averia-tipo_3 { --luz-averia: #1d1d2b; }
+.ut-averia { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 999px; font: 700 9.5px Archivo; background: var(--luz-averia, #171717); color: #fff; }
+.mapa-averia-tipo_1 { --luz-averia: #F97316; } .ut-averia.mapa-averia-tipo_1 { color: #171717; }
+.mapa-averia-tipo_2 { --luz-averia: #92400E; }
+.mapa-averia-tipo_3 { --luz-averia: #171717; }
 .ut-envios { width: 100%; padding: 2px 9px 7px; border: 0; background: transparent; text-align: left;
   font: 800 9.5px Archivo; color: var(--red-d); cursor: pointer; }
 .ut-lista-envios { margin: 0; padding: 0 9px 7px; list-style: none; display: grid; gap: 4px; }

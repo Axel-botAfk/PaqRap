@@ -23,8 +23,12 @@ export function pedidosEnInstante(planes, instanteMs, aMs, estados = new Map()) 
       pedidos.set(pedido.id, { ...pedido, ruta: null, vehiculo: null, situacion: 'NO_ASIGNADO' });
     }
   }
+  // Un pedido que vence sin entregarse sale de los planes siguientes: sin esto quedaría
+  // congelado en el último estado en que apareció («en ruta» o «planificado»).
+  const vencido = pedido => pedido.fechaLimite && aMs(pedido.fechaLimite) < instanteMs;
   return [...pedidos.values()].map(pedido => ({ ...pedido,
     situacion: estados.get(pedido.id) === 'ENTREGADO' ? 'ENTREGADO'
-      : pedido.situacion === 'NO_ASIGNADO' ? 'NO_ASIGNADO'
-        : estados.get(pedido.id) || pedido.situacion }));
+      : vencido(pedido) ? 'VENCIDO'
+        : pedido.situacion === 'NO_ASIGNADO' ? 'NO_ASIGNADO'
+          : estados.get(pedido.id) || pedido.situacion }));
 }

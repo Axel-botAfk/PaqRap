@@ -268,6 +268,7 @@
 .envio-en_ruta { background: #e8efff; color: #26408f; }
 .envio-entregado { background: #e6f5ed; color: #08683c; }
 .envio-no_asignado { background: var(--red-soft); color: #ae1800; }
+.envio-vencido { background: #ae1800; color: #fff; }
 .envio-detalle { display: grid; gap: 7px; padding: 8px 10px 10px; border-top: 1px solid #eef2f7; }
 .envio-tramo { display: grid; gap: 2px; font-size: 11px; min-width: 0; }
 .envio-tramo .l1 > span:not(.num) { color: #64748b; }

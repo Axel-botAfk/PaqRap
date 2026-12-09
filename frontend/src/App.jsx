@@ -639,7 +639,8 @@ export default function App() {
   // Se cuentan productos (lo que pide el caso) y, como dato secundario, pedidos/fracciones.
   const resumenPedidos = useMemo(() => {
     const vacio = () => ({ productos: 0, pedidos: 0 });
-    const resumen = { ENTREGADO: vacio(), EN_RUTA: vacio(), PLANIFICADO: vacio(), NO_ASIGNADO: vacio() };
+    const resumen = { ENTREGADO: vacio(), EN_RUTA: vacio(), PLANIFICADO: vacio(), NO_ASIGNADO: vacio(),
+      VENCIDO: vacio() };
     if (!ejecucion) return null;
     for (const pedido of pedidosDelInstante) {
       const grupo = resumen[pedido.situacion];
@@ -920,7 +921,10 @@ export default function App() {
       titulo: 'Con ruta en el plan vigente, pero su unidad todavía no sale.' },
     { clave: 'NO_ASIGNADO', etiqueta: 'Por planificar', icono: 'reloj', ...resumenPedidos.NO_ASIGNADO,
       alerta: resumenPedidos.NO_ASIGNADO.pedidos > 0,
-      titulo: 'Productos conocidos sin ruta en el instante visible.' }
+      titulo: 'Productos conocidos sin ruta en el instante visible.' },
+    { clave: 'VENCIDO', etiqueta: 'Vencidos', icono: 'campana', ...resumenPedidos.VENCIDO,
+      alerta: resumenPedidos.VENCIDO.pedidos > 0,
+      titulo: 'Productos cuyo plazo pasó sin entrega completa.' }
   ] : LISTA_VACIA;
 
   const configuracion = {

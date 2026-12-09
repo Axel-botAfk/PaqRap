@@ -10,7 +10,7 @@ const HITO = {
 
 const SITUACION = {
   PLANIFICADO: ['Planificado', 'n'], EN_RUTA: ['En ruta', 'a'],
-  ENTREGADO: ['Entregado', 'v'], NO_ASIGNADO: ['Sin asignar', 'r']
+  ENTREGADO: ['Entregado', 'v'], NO_ASIGNADO: ['Sin asignar', 'r'], VENCIDO: ['Vencido', 'r']
 };
 
 /**

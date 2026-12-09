@@ -7,7 +7,7 @@ import { enviosEn, ventanaDeEnvios, agruparOriginales } from '../envios.js';
 import IconoUI from '../components/IconoUI.jsx';
 
 const ESTADOS = { PLANIFICADO: 'Planificado', EN_RUTA: 'En ruta', ENTREGADO: 'Entregado',
-  NO_ASIGNADO: 'Sin asignar' };
+  NO_ASIGNADO: 'Sin asignar', VENCIDO: 'Vencido' };
 
 /**
  * Lista de almacenes del riel (E18, E19 y E20), enlazada con el mapa en los dos sentidos (F05).

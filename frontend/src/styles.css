@@ -377,8 +377,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .mapa-menu-averia {
   position: fixed; z-index: 9999; box-sizing: border-box; width: 218px;
   padding: 7px; border: 1px solid #cbd5e1; border-radius: 10px;
-  background: rgba(255, 255, 255, .70); backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(255, 255, 255, .70); backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 7px 20px rgba(15, 23, 42, .16);
   color: #0b1e52; font: 600 11px Archivo, sans-serif;
 }

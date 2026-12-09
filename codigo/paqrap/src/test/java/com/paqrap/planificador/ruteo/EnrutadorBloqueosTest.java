@@ -71,6 +71,42 @@ class EnrutadorBloqueosTest {
     }
 
     @Test
+    void unTramoQueCruzaUnCambioSeRecalculaSiEntraUnBloqueoEnVivo() {
+        // El muro empieza a las 08:30; la bicicleta cruza y=17 a las 08:15 y llega justo a las
+        // 08:30, así que el tramo cruza un cambio y se resuelve esquina por esquina.
+        MapaBloqueos mapa = new MapaBloqueos(List.of(Bloqueo.dePoligonal(
+                AHORA.plusMinutes(30), AHORA.plusHours(7),
+                List.of(new Ubicacion(25, 17), new Ubicacion(29, 17)))));
+        EnrutadorBloqueos enrutador = new EnrutadorBloqueos(mapa);
+        assertEquals(6.0, enrutador.calcularKm(CENTRAL, AL_NORTE, AHORA, BICICLETA));
+        assertEquals(6.0, enrutador.calcularKm(CENTRAL, AL_NORTE, AHORA, BICICLETA));
+
+        mapa.agregar(List.of(Bloqueo.dePoligonal(AHORA, AHORA.plusHours(1),
+                List.of(new Ubicacion(25, 16), new Ubicacion(29, 16)))));
+
+        assertEquals(12.0, enrutador.calcularKm(CENTRAL, AL_NORTE, AHORA, BICICLETA),
+                "la distancia recordada del tramo no sobrevive al bloqueo nuevo");
+    }
+
+    @Test
+    void conMasOrigenesQueLosQueCabenEnCacheLasDistanciasNoCambian() {
+        // Cientos de orígenes, como con la flota completa y la cola de clientes: la caché
+        // descarta los menos usados y lo que devuelve sigue siendo lo mismo que sin caché.
+        EnrutadorBloqueos compartido = new EnrutadorBloqueos(muro());
+        for (int vuelta = 0; vuelta < 2; vuelta++) {
+            for (int x = 0; x <= 60; x += 2) {
+                for (int y = 0; y <= 40; y += 4) {
+                    Ubicacion origen = new Ubicacion(x, y);
+                    double esperado = new EnrutadorBloqueos(muro())
+                            .calcularKm(origen, AL_NORTE, AHORA, AUTO);
+                    assertEquals(esperado, compartido.calcularKm(origen, AL_NORTE, AHORA, AUTO),
+                            "origen " + origen);
+                }
+            }
+        }
+    }
+
+    @Test
     void sinBloqueosDebeCoincidirConLaDistanciaManhattan() {
         EnrutadorBloqueos enrutador = new EnrutadorBloqueos(MapaBloqueos.vacio());
 

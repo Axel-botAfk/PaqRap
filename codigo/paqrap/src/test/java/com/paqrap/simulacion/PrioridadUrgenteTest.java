@@ -37,6 +37,30 @@ class PrioridadUrgenteTest {
         assertTrue(vistos.get(0).stream().allMatch(p -> p.getIdOriginal().equals("P1")));
     }
 
+    @Test void cadaUnidadLibreDaParaUnaSolaParticionPorCorte() {
+        // Cinco pedidos de ocho que nadie toma y una sola bicicleta libre (el auto lleva los ocho
+        // enteros, así que no da motivo para partir): partirlos todos a la medida de la bicicleta
+        // solo multiplicaba la cola, porque ella se lleva una parte y nada más.
+        List<Integer> colas = new ArrayList<>();
+        Planificador nadieToma = (estado, parametros) -> {
+            colas.add(estado.getPedidos().size());
+            Solucion s = new Solucion();
+            s.agregarPedidosNoAsignados(estado.getPedidos());
+            return s;
+        };
+        List<Pedido> pedidos = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            pedidos.add(new Pedido("P" + i, "C" + i, new Ubicacion(30, 14 + i), 8, INICIO, 36));
+        }
+        new Simulador(nadieToma, DISTANCIA, List.of(CENTRAL), new Parametros(1, .3, 7),
+                Duration.ofMinutes(30), false)
+                .correr(INICIO, Duration.ofMinutes(50), pedidos, List.of(auto("TA01"),
+                        new Vehiculo("TB01", TipoVehiculo.BICICLETA, EstadoVehiculo.DISPONIBLE,
+                                CENTRAL.getUbicacion())));
+
+        assertEquals(List.of(5, 6), colas);
+    }
+
     @Test void loUrgenteDesviaALaUnidadQueIbaCargadaHaciaLoHolgado() {
         // Los dos autos salen cargados hacia el este, cada uno con 24 productos de 36 horas. A los veinte
         // minutos entra un pedido de cuatro horas en el otro extremo: terminando lo del este y

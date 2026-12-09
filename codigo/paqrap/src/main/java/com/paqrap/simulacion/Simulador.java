@@ -1110,6 +1110,12 @@ public final class Simulador {
      * bicicleta desocupada puede llevarse una parte en lugar de mirar cómo vence el pedido. No
      * suma acondicionamiento: solo la primera parte de un pedido paga esa hora. Cada corte parte
      * una vez más, de modo que en pocos cortes las partes se ajustan a lo que hay libre.
+     *
+     * Cada unidad libre da para <b>una</b> partición por corte, y se reparten empezando por lo
+     * que vence antes. Antes se partía todo lo que quedaba sin asignar contra la misma unidad
+     * libre: con doce bicicletas desocupadas, cien pedidos holgados terminaban partidos en trozos
+     * de cuatro en cada corte. La cola se multiplicaba sin que nadie pudiera llevarse esos trozos,
+     * y el tiempo de cada planificación crecía con ella hasta pasarse del salto.
      */
     private void partirLosQueNadiePudoTomar(
             Solucion plan,
@@ -1128,14 +1134,18 @@ public final class Simulador {
             }
         }
         int mayorCapacidad = 0;
-        // Una unidad libre por capacidad y esquina basta: las demás iguales darían lo mismo.
+        // Una unidad libre por capacidad y esquina basta para probar: las demás iguales darían
+        // lo mismo. Sí se cuenta cuántas hay, porque cada una se lleva una sola parte.
         Map<String, Vehiculo> libres = new LinkedHashMap<>();
+        Map<String, Integer> cupos = new HashMap<>();
         for (Vehiculo unidad : unidades.values()) {
             if (unidad.getEstado().admiteAsignacion()) {
                 mayorCapacidad = Math.max(mayorCapacidad, unidad.getCapacidad());
                 if (!conViajes.contains(unidad.getId())) {
-                    libres.putIfAbsent(unidad.getCapacidad() + "@" + unidad.getUbicacion()
-                            + "@" + unidad.getVelocidadKmH(), unidad);
+                    String clave = unidad.getCapacidad() + "@" + unidad.getUbicacion()
+                            + "@" + unidad.getVelocidadKmH();
+                    libres.putIfAbsent(clave, unidad);
+                    cupos.merge(clave, 1, Integer::sum);
                 }
             }
         }
@@ -1143,25 +1153,35 @@ public final class Simulador {
             return;
         }
 
-        for (Pedido sinAsignar : plan.getPedidosNoAsignados()) {
+        List<Pedido> porVencimiento = new ArrayList<>(plan.getPedidosNoAsignados());
+        porVencimiento.sort(java.util.Comparator.comparing(Pedido::getFechaLimite));
+        for (Pedido sinAsignar : porVencimiento) {
             if (!pendientes.contains(sinAsignar)) {
                 continue;
             }
             int cantidad = sinAsignar.getCantidad();
             int corte = 0;
+            String usada = null;
             if (cantidad > mayorCapacidad) {
                 corte = mayorCapacidad;
             } else {
-                for (Vehiculo libre : libres.values()) {
-                    int capacidad = libre.getCapacidad();
+                if (libres.isEmpty()) {
+                    continue;
+                }
+                for (Map.Entry<String, Vehiculo> libre : libres.entrySet()) {
+                    int capacidad = libre.getValue().getCapacidad();
                     if (capacidad < cantidad && capacidad > corte
-                            && llegaATiempo(libre, sinAsignar.partirEn(capacidad).get(0), estado)) {
+                            && llegaATiempo(libre.getValue(), sinAsignar.partirEn(capacidad).get(0), estado)) {
                         corte = capacidad;
+                        usada = libre.getKey();
                     }
                 }
             }
             if (corte == 0) {
                 continue;
+            }
+            if (usada != null && cupos.merge(usada, -1, Integer::sum) <= 0) {
+                libres.remove(usada);
             }
             pendientes.remove(sinAsignar);
             pendientes.addAll(sinAsignar.partirEn(corte));

@@ -11,8 +11,11 @@ const MUESTRA = 50;
  * navegador, línea por línea, como pide la exigencia; luego «Incorporar» lo envía al servidor,
  * que repite la validación con las mismas reglas y reemplaza los pedidos de ese mes. Las líneas
  * con error se descartan. Rige para las corridas que se inicien después.
+ *
+ * Con `base` (el servidor usa MySQL) las ventas se guardan en la tabla `pedido` en lugar de
+ * quedar en memoria, y «Eliminar carga» las borra de la base.
  */
-export default function PedidoCargaMasiva({ periodo = '', alActualizarDatos = () => {} }) {
+export default function PedidoCargaMasiva({ periodo = '', base = false, alActualizarDatos = () => {} }) {
   const [aaaamm, setAaaamm] = useState(periodo);
   const [archivo, setArchivo] = useState('');
   const [resultado, setResultado] = useState(null);
@@ -26,7 +29,13 @@ export default function PedidoCargaMasiva({ periodo = '', alActualizarDatos = ()
   const [errorCargas, setErrorCargas] = useState('');
   const entrada = useRef(null);
 
-  const refrescarCargas = () => api.cargasVentas().then(lista => {
+  const consultarCargas = () => base
+    ? api.baseEstado().then(estado => estado.archivos.filter(a => a.tipo === 'VENTAS').map(a => ({
+      id: a.id, periodo: a.periodoInicio.slice(0, 4) + a.periodoInicio.slice(5, 7), nombre: a.nombre,
+      registros: a.registros, primerPedido: a.primero, ultimoPedido: a.ultimo, persistente: true
+    })))
+    : api.cargasVentas();
+  const refrescarCargas = () => consultarCargas().then(lista => {
     setCargas(lista); setErrorCargas('');
   }).catch(e => { setCargas(null); setErrorCargas(`No se pudo consultar el historial de cargas: ${e.message}`); });
   useEffect(() => { refrescarCargas(); }, []);
@@ -73,7 +82,7 @@ export default function PedidoCargaMasiva({ periodo = '', alActualizarDatos = ()
     setEnviando(true);
     setError('');
     try {
-      const respuesta = await api.cargarVentas(resultado.periodo, archivo, texto);
+      const respuesta = await (base ? api.baseCargarVentas : api.cargarVentas)(resultado.periodo, archivo, texto);
       setIncorporada(respuesta);
       refrescarCargas();
       alActualizarDatos();
@@ -81,13 +90,13 @@ export default function PedidoCargaMasiva({ periodo = '', alActualizarDatos = ()
     finally { setEnviando(false); }
   }
 
-  async function quitar(periodoCarga) {
+  async function quitar(carga) {
     if (enviando || quitando) return;
     setQuitando(true);
     setError('');
     try {
-      await api.quitarVentas(periodoCarga);
-      if (incorporada?.periodo === periodoCarga) setIncorporada(null);
+      await (base ? api.baseEliminarArchivo(carga.id) : api.quitarVentas(carga.periodo));
+      if (incorporada?.periodo === carga.periodo) setIncorporada(null);
       refrescarCargas();
       alActualizarDatos();
     } catch (e) { setError(e.message); }
@@ -107,7 +116,7 @@ export default function PedidoCargaMasiva({ periodo = '', alActualizarDatos = ()
 
   return <>
     <div className="card">
-      <header><h2>ARCHIVO MENSUAL DE VENTAS</h2>
+      <header><h2>{base ? 'CARGAR VENTAS EN LA BASE DE DATOS' : 'ARCHIVO MENSUAL DE VENTAS'}</h2>
         {resultado && <button type="button" className="btn btn-secondary" disabled={enviando || quitando || leyendo} onClick={limpiar}>Elegir otro</button>}
       </header>
       <div className="card-cuerpo">
@@ -134,7 +143,13 @@ export default function PedidoCargaMasiva({ periodo = '', alActualizarDatos = ()
     {resultado && <div className="card carga-incorporar">
       <header><h2>INCORPORAR AL SISTEMA</h2></header>
       <div className="card-cuerpo">
-        {incorporada ? <div role="status" className="flota-mensaje">
+        {incorporada && base ? <div role="status" className="flota-mensaje">
+          Se guardaron {numero(incorporada.registros)} pedidos de {incorporada.periodo.slice(0, 4)}-{incorporada.periodo.slice(4)} en la base de datos
+          {incorporada.descartados ? ` y se descartaron ${numero(incorporada.descartados)} línea(s) con error` : ''}.
+          {incorporada.reemplazo ? ' Reemplazan los que la base tenía para ese mes.' : ''}
+          {' '}Rige para las corridas que se inicien a partir de ahora; las corridas activas conservan sus datos.
+          {' '}Los bloqueos y el mantenimiento no cambian.
+        </div> : incorporada ? <div role="status" className="flota-mensaje">
           Se incorporaron {numero(incorporada.registros)} pedidos de {incorporada.periodo.slice(0, 4)}-{incorporada.periodo.slice(4)}
           {incorporada.descartados ? ` y se descartaron ${numero(incorporada.descartados)} línea(s) con error` : ''}.
           {incorporada.reemplazo ? ' Reemplazan los pedidos que el sistema tenía para ese mes.' : ' El mes se agregó al calendario.'}
@@ -145,28 +160,29 @@ export default function PedidoCargaMasiva({ periodo = '', alActualizarDatos = ()
           <p className="nota">Se enviarán {numero(resultado.pedidos.length)} pedidos válidos de
             {' '}{resultado.periodo ? `${resultado.periodo.slice(0, 4)}-${resultado.periodo.slice(4)}` : '—'}
             {resultado.errores.length ? `; las ${numero(resultado.errores.length)} línea(s) con error se descartan` : ''}.
-            Reemplazan las ventas base o la carga anterior de ese mes; los pedidos manuales,
-            los bloqueos y el mantenimiento no cambian. Las corridas activas conservan sus datos.</p>
+            {base ? 'Se guardan en la base de datos y reemplazan las ventas que ese mes ya tuviera; los bloqueos y el mantenimiento no cambian.'
+              : 'Reemplazan las ventas base o la carga anterior de ese mes; los pedidos manuales, los bloqueos y el mantenimiento no cambian.'}
+            {' '}Las corridas activas conservan sus datos.</p>
           <button type="button" className="btn btn-primary"
             disabled={enviando || leyendo || quitando || resultado.archivoInvalido || !resultado.pedidos.length || !/^\d{6}$/.test(resultado.periodo || '')}
             onClick={incorporar}>
-            {enviando ? 'Incorporando…' : `Incorporar ${numero(resultado.pedidos.length)} pedidos`}</button>
+            {enviando ? (base ? 'Guardando…' : 'Incorporando…') : `${base ? 'Guardar en la base' : 'Incorporar'} ${numero(resultado.pedidos.length)} pedidos`}</button>
         </>}
       </div>
     </div>}
 
     {cargas?.length > 0 && <div className="card">
-      <header><h2>MESES CARGADOS DESDE ESTA PANTALLA</h2></header>
+      <header><h2>{base ? 'VENTAS GUARDADAS EN LA BASE DE DATOS' : 'MESES CARGADOS DESDE ESTA PANTALLA'}</h2></header>
       <div className="tabla-wrap"><table>
-        <thead><tr><th>Periodo</th><th>Archivo</th><th>Pedidos</th><th>Descartados</th><th>Primer / último pedido</th><th>Cargado</th><th /></tr></thead>
+        <thead><tr><th>Periodo</th><th>Archivo</th><th>Pedidos</th>{!base && <th>Descartados</th>}<th>Primer / último pedido</th>{!base && <th>Cargado</th>}<th /></tr></thead>
         <tbody>{cargas.map(c => <tr key={c.periodo}>
           <td><b>{c.periodo.slice(0, 4)}-{c.periodo.slice(4)}</b></td>
           <td>{c.nombre}{!c.persistente && <span className="pill a flota-nueva">Solo en memoria</span>}</td>
           <td>{numero(c.registros)}</td>
-          <td>{numero(c.descartados)}</td>
+          {!base && <td>{numero(c.descartados)}</td>}
           <td>{fecha(c.primerPedido)} · {fecha(c.ultimoPedido)}</td>
-          <td>{fecha(c.cargadoEn)}</td>
-          <td><button type="button" className="enlace-fila" disabled={enviando || quitando || leyendo} onClick={() => quitar(c.periodo)}>Quitar carga</button></td>
+          {!base && <td>{fecha(c.cargadoEn)}</td>}
+          <td><button type="button" className="enlace-fila" disabled={enviando || quitando || leyendo} onClick={() => quitar(c)}>{base ? 'Eliminar carga' : 'Quitar carga'}</button></td>
         </tr>)}</tbody>
       </table></div>
     </div>}

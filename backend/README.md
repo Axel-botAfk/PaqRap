@@ -37,6 +37,11 @@ resultados **todavía no** se persisten.
 | `POST /api/datos/ventas?periodo=aaaamm&nombre=...` | Valida un TXT mensual y reemplaza sus ventas base para las siguientes corridas; conserva altas manuales, bloqueos y mantenimiento. |
 | `GET /api/datos/ventas` | Historial de cargas mensuales vigentes. |
 | `DELETE /api/datos/ventas/{aaaamm}` | Quita la carga mensual y vuelve a la fuente base; conserva las altas individuales. |
+| `GET /api/base` | Estado de la base: conteos, archivos guardados y lo que vive fuera de ella. Con modo archivos responde `disponible: false`. |
+| `POST /api/base/ventas?periodo=aaaamm&nombre=...` | Solo perfil `mysql`. Valida el TXT y guarda el mes en `pedido` (transacción); recargar el mes lo reemplaza. |
+| `POST /api/base/bloqueos?periodo=aaaamm&nombre=...` | Solo perfil `mysql`. Valida el TXT y guarda el mes en `bloqueo` y `bloqueo_vertice`. |
+| `DELETE /api/base/archivos/{id}` | Solo perfil `mysql`. Elimina un archivo guardado y sus pedidos o bloqueos. |
+| `POST /api/base/vaciar` | Solo perfil `mysql`. Cuerpo `{"confirmacion":"ELIMINAR","incluirMantenimiento":false}`; vacía pedidos, bloqueos y corridas guardadas, y quita cargas en memoria y pedidos manuales. Requiere `database/permisos_carga.sql`. |
 | `POST /api/ejecuciones` | Inicia una corrida; devuelve 202 e identificador. |
 | `GET /api/ejecuciones/{id}` | Estado e instantanea mas reciente. |
 | `GET /api/ejecuciones/{id}/fotogramas?desde=N` | Posiciones ejecutadas al cierre de cada salto, en páginas de hasta 100 fotogramas. |
@@ -51,6 +56,7 @@ resultados **todavía no** se persisten.
 | `POST /api/ejecuciones/{id}/bloqueos?nombre=…` | Bloqueos en formato del curso (`text/plain`) aplicados desde el siguiente corte; 202. |
 | `GET /api/ejecuciones/{id}/bloqueos` | Bloqueos registrados en vivo en esa corrida. |
 | `GET /api/datos/almacenes` | Almacenes de la ciudad, sin depender de un mes del catálogo. |
+| `GET /api/datos/refrigerio` | Horario de refrigerio del motor (`horasInicio`, `duracionMinutos`), para el mapa de la operación. |
 | `GET /api/datos/ventas` | Meses de ventas cargados desde la pantalla. |
 | `POST /api/datos/ventas?periodo=aaaamm&nombre=…` | Carga masiva del archivo mensual (cuerpo `text/plain`, hasta 4 MB); reemplaza los pedidos de ese mes. |
 | `DELETE /api/datos/ventas/{aaaamm}` | Quita la carga y vuelve a los datos originales del mes. |
@@ -83,6 +89,10 @@ empieza en el siguiente múltiplo de 20 s de la hora de `paqrap.zona-horaria`
   entra en el corte de ese minuto. Reenviar el mismo archivo no duplica pedidos.
 - Bloqueos: `POST /api/ejecuciones/{id}/bloqueos`; el mes sale del nombre
   (`bloqueo.2612.txt` o `aaaamm`) y se rechazan líneas ya vencidas o fuera de la ciudad.
+- Las unidades respetan el refrigerio del motor (11:00, 19:00 y 03:00, una hora) y la hora de
+  acondicionamiento tras cada entrega, como en las simulaciones: un pedido registrado a las 19:10
+  sale a las 20:00. Si un corte encuentra a una unidad a mitad de cuadra, la termina y queda
+  ocupada hasta llegar a esa esquina; así avanza aunque una cuadra tome más que los 20 s de un corte.
 - Los pedidos se guardan en `pedidos.aaaamm.txt` como las altas individuales; la corrida
   vive en memoria: recargar la página no la pierde, reiniciar el backend sí (se abre otra).
 
@@ -166,8 +176,8 @@ el cálculo. Así la duración total es N × Sa.
 `k` real, `publicadoMs` (cuándo se publicó) y `servidorAhoraMs`; con eso la
 GUI ancla su reloj al tiempo real.
 En pausa llega `transcurridoAlPausarMs`. `ejecucion.trayectos` son los hitos
-de cada unidad en la ventana (salida, almacén, entrega, fin de entrega y
-corte) con su hora; cada `PlanVista` los guarda junto a `hasta`. Si la
+de cada unidad en la ventana (salida, almacén, entrega, fin de entrega,
+inicio y fin de retorno y corte) con su hora; cada `PlanVista` los guarda junto a `hasta`. Si la
 corrida colapsa, `ejecucion.colapso` detalla pedido, instante, ventana,
 tiempo real y métricas en ese momento. Hasta tres corridas avanzan a la vez.
 

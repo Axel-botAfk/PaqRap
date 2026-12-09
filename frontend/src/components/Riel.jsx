@@ -1,20 +1,12 @@
 import React from 'react';
-import useArrastreFlotante from './useArrastreFlotante.js';
 
 /**
- * Riel derecho sobre el mapa. Se pliega entero y deja en su lugar una pestaña para volver a
- * abrirlo, igual que el prototipo: el mapa gana 326 px sin perder el acceso a los controles.
+ * Panel contiguo al mapa; al plegarlo su columna se reduce sin cubrir la ciudad.
  */
 export default function Riel({ titulo, abierto, alAlternar, children }) {
-  const arrastrePestania = useArrastreFlotante();
   if (!abierto) {
-    return <button type="button" className="riel-pestania" ref={arrastrePestania.ref}
-      style={arrastrePestania.style}
-      onPointerDown={arrastrePestania.onPointerDown}
-      onPointerMove={arrastrePestania.onPointerMove}
-      onPointerUp={arrastrePestania.onPointerUp}
-      onPointerCancel={arrastrePestania.onPointerCancel}
-      onClick={() => { if (!arrastrePestania.consumeClick()) alAlternar(); }}
+    return <button type="button" className="riel-pestania"
+      onClick={alAlternar}
       aria-expanded="false" title={`Mostrar ${titulo.toLowerCase()}`}>
       {titulo} <i aria-hidden="true" />
     </button>;

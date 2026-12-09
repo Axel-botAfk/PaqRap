@@ -33,5 +33,23 @@ funcione en la VM hay que aplicar a mano estos dos cambios:
    Con `WorkingDirectory=/opt/paqrap` el backend ya la usa por defecto; si no puede
    escribir en ella, la carga queda solo en memoria y la pantalla lo avisa.
 
+### Carga de ventas y bloqueos en la base de datos (perfil mysql)
+
+La pestaña Pedidos > Carga masiva tiene tres partes (Ventas, Bloqueos y Eliminar datos) que
+**escriben en MySQL**. Solo funcionan cuando el backend arranca con el perfil `mysql`; en modo
+archivos la pantalla sigue ofreciendo únicamente la carga de ventas en memoria y lo avisa.
+
+1. **Permisos.** La cuenta `paqrap_app` es de solo lectura. Un administrador debe ejecutar una vez
+   [`database/permisos_carga.sql`](../database/permisos_carga.sql) en Workbench: da INSERT y DELETE
+   solo sobre las tablas de entradas (nada de UPDATE, DROP ni ALTER).
+2. **Arranque con MySQL.** El jar debe compilarse con `-Pmysql` (incluye el driver) y arrancar con
+   `--spring.profiles.active=mysql`, con `PAQRAP_DB_CONFIG` (ruta de `db.properties`, contraseña
+   cifrada) y `PAQRAP_DB_KEY` como variables de entorno del servicio. La IP de la VM debe estar
+   permitida en el grupo de seguridad de RDS. `GET /api/salud` debe responder `"fuente":"MYSQL"`.
+3. **nginx.** Copiar el bloque `location ~ ^/api/base/(ventas|bloqueos)$` de `nginx/paqrap.conf`
+   (4 MB solo en esas dos rutas) y recargar; sin esto la carga responde 413.
+4. **Antes de entregar o de presentar:** abrir Pedidos > Carga masiva > Eliminar datos y vaciar la
+   base (el profesor exige entregar la solución sin ventas ni bloqueos cargados).
+
 **No existe todavía un workflow de GitHub Actions para despliegue automático.**
 La preparación y verificación manual está en [BETA_ENTREGA.md](BETA_ENTREGA.md).

@@ -1,3 +1,5 @@
+import { pausasEntre, progresoSinPausas } from './refrigerio.js';
+import { aMs as msOperacion } from './reloj.js';
 // Retícula del caso: nodos 0..70 y 0..50, con aristas de 1 km y sin diagonales.
 export const ANCHO = 70;
 export const ALTO = 50;
@@ -56,6 +58,9 @@ function valido(punto) {
 }
 
 const indice = punto => punto.y * COLUMNAS + punto.x;
+const esEsquina = p => (p.x === 0 || p.x === ANCHO) && (p.y === 0 || p.y === ALTO);
+const permiteArista = (a, b) => !((a.x === b.x && (a.x === 0 || a.x === ANCHO))
+  || (a.y === b.y && (a.y === 0 || a.y === ALTO))) || esEsquina(a) || esEsquina(b);
 
 // Camino visual del plan vigente. Los bloqueos se evalúan en la instantánea mostrada;
 // no representa el itinerario histórico ni sustituye la evaluación temporal del motor.
@@ -78,12 +83,12 @@ export function caminoEnGrilla(origen, destino, bloqueados = new Set()) {
     const y = Math.floor(actual / COLUMNAS);
     for (const [dx, dy] of DIRECCIONES) {
       const siguiente = { x: x + dx, y: y + dy };
-      if (!valido(siguiente)) continue;
+      if (!valido(siguiente) || !permiteArista({ x, y }, siguiente)) continue;
       const posicion = indice(siguiente);
       if (anterior[posicion] !== -1) continue;
       anterior[posicion] = actual;
       // Un nodo cerrado puede ser destino, pero no se atraviesa.
-      if (!bloqueados.has(posicion)) cola[ultimo++] = posicion;
+      if (!esEsquina(siguiente) && !bloqueados.has(posicion)) cola[ultimo++] = posicion;
     }
   }
 
@@ -157,14 +162,14 @@ export function posicionContinuaEnCamino(camino, origen, destino, progreso) {
 
 // Recorridos de la ventana (hitos con hora, informados por el simulador) listos para
 // interpolar: el camino de cada tramo se calcula una vez, no en cada cuadro.
-export function prepararTrayectos(trayectos, aMs, bloqueados = new Set()) {
+export function prepararTrayectos(trayectos, aMs, bloqueados = new Set(), horarioRefrigerio = null) {
   return new Map((trayectos || []).map(trayecto => {
     const pasos = trayecto.pasos.map(paso => ({ ...paso, ms: aMs(paso.instante) }));
     const tramos = [];
     for (let i = 1; i < pasos.length; i++) {
       const origen = pasos[i - 1];
       const destino = pasos[i];
-      tramos.push({ origen, destino,
+      tramos.push({ origen, destino, pausas: pausasEntre(origen.ms, destino.ms, horarioRefrigerio),
         camino: caminoEnGrilla(origen.ubicacion, destino.ubicacion, bloqueados) });
     }
     return [trayecto.vehiculoId, { pasos, tramos }];
@@ -194,10 +199,12 @@ export function trazosConRecorrido(rutas, preparados, bloqueados = new Set()) {
     let ultimaRuta = rutasDeUnidad[0];
     for (let indice = 0; indice < preparado.tramos.length; indice++) {
       const tramo = preparado.tramos[indice];
+      // El regreso al almacén se dibuja aparte y no pertenece a la ruta de entregas.
+      if (tramo.origen.hito === 'INICIO_RETORNO') continue;
       const ruta = entregas.find(entrega => entrega.indice >= indice)?.ruta || ultimaRuta;
       ultimaRuta = ruta;
       if (tramo.camino.length > 1) tramosObservados.get(ruta.id).push({
-        camino: tramo.camino, origenMs: tramo.origen.ms, destinoMs: tramo.destino.ms
+        camino: tramo.camino, origenMs: tramo.origen.ms, destinoMs: tramo.destino.ms, pausas: tramo.pausas
       });
     }
   }
@@ -222,6 +229,21 @@ export function trazosConRecorrido(rutas, preparados, bloqueados = new Set()) {
   });
 }
 
+/** Regresos publicados que están en curso en el reloj visible, sin inventar una ruta de pedido. */
+export function retornosEnInstante(preparados, instanteMs) {
+  const retornos = [];
+  if (!Number.isFinite(instanteMs)) return retornos;
+  for (const [vehiculoId, preparado] of preparados || []) {
+    for (const tramo of preparado.tramos || []) {
+      if (tramo.origen.hito !== 'INICIO_RETORNO' || tramo.camino.length < 2
+          || instanteMs < tramo.origen.ms || instanteMs >= tramo.destino.ms) continue;
+      retornos.push({ vehiculoId, camino: tramo.camino,
+        origenMs: tramo.origen.ms, destinoMs: tramo.destino.ms, pausas: tramo.pausas });
+    }
+  }
+  return retornos;
+}
+
 /**
  * Divide una polilínea en lo ya recorrido y lo pendiente. El corte cae exactamente donde se dibuja
  * la unidad (la misma cuenta que `posicionContinuaEnCamino`), no en el último nodo que pasó: así lo
@@ -234,8 +256,7 @@ export function segmentosEnInstante(detalle, instanteMs) {
       || (instanteMs === origenMs && destinoMs > origenMs)) {
     return [{ camino, recorrido: false }];
   }
-  const duracion = destinoMs - origenMs;
-  const progreso = duracion > 0 ? Math.min(1, (instanteMs - origenMs) / duracion) : 1;
+  const progreso = progresoSinPausas(origenMs, destinoMs, instanteMs, detalle.pausas);
   if (progreso >= 1 || camino.length < 2) return [{ camino, recorrido: true }];
   const avance = Math.max(0, progreso) * (camino.length - 1);
   if (avance <= 0) return [{ camino, recorrido: false }];
@@ -274,10 +295,9 @@ function posicionSegunTrayecto(preparado, instanteMs, colocar) {
   if (!preparado?.pasos.length) return null;
   const { pasos, tramos } = preparado;
   if (!(instanteMs > pasos[0].ms)) return pasos[0].ubicacion;
-  for (const { origen, destino, camino } of tramos) {
+  for (const { origen, destino, camino, pausas } of tramos) {
     if (instanteMs < destino.ms) {
-      const duracion = destino.ms - origen.ms;
-      const progreso = duracion > 0 ? (instanteMs - origen.ms) / duracion : 1;
+      const progreso = progresoSinPausas(origen.ms, destino.ms, instanteMs, pausas);
       return colocar(camino, origen.ubicacion, destino.ubicacion, progreso);
     }
   }
@@ -297,7 +317,7 @@ export function orientacionEnTrayecto(preparado, instanteMs) {
   if (!preparado?.pasos.length || !Number.isFinite(instanteMs)) return null;
   if (instanteMs <= preparado.pasos[0].ms) return null;
   let ultima = null;
-  for (const { origen, destino, camino } of preparado.tramos) {
+  for (const { origen, destino, camino, pausas } of preparado.tramos) {
     if (instanteMs < origen.ms) break;
     if (camino.length < 2) continue;
     if (instanteMs >= destino.ms) {
@@ -305,8 +325,7 @@ export function orientacionEnTrayecto(preparado, instanteMs) {
       continue;
     }
     if (instanteMs === origen.ms) return ultima;
-    const duracion = destino.ms - origen.ms;
-    const progreso = duracion > 0 ? Math.max(0, (instanteMs - origen.ms) / duracion) : 1;
+    const progreso = progresoSinPausas(origen.ms, destino.ms, instanteMs, pausas);
     const paso = Math.min(camino.length - 2, Math.floor(progreso * (camino.length - 1)));
     return anguloMovimiento(camino[paso], camino[paso + 1]) ?? ultima;
   }
@@ -321,6 +340,27 @@ export function cargaEnTrayecto(preparado, instanteMs, cargaDelCorte) {
     if (Number.isFinite(paso.cargaAbordo)) carga = paso.cargaAbordo;
   }
   return carga;
+}
+
+/** Explica paradas válidas sin confundir producto fungible a bordo con pedidos asignados. */
+export function actividadDeUnidad(vehiculo, instanteMs, rutas, preparado) {
+  if (vehiculo.estado !== 'DISPONIBLE') return null;
+  const finAtencion = msOperacion(vehiculo.disponibleDesde);
+  if (Number.isFinite(finAtencion) && finAtencion > instanteMs) {
+    return { texto: 'Atendiendo entrega', hasta: vehiculo.disponibleDesde };
+  }
+  for (const tramo of preparado?.tramos || []) {
+    if (instanteMs >= tramo.origen.ms && instanteMs < tramo.destino.ms) {
+      if (tramo.destino.hito === 'FIN_ENTREGA' && tramo.origen.ubicacion.x === tramo.destino.ubicacion.x
+          && tramo.origen.ubicacion.y === tramo.destino.ubicacion.y) {
+        return { texto: 'Atendiendo entrega', hasta: tramo.destino.instante };
+      }
+      if (tramo.camino.length > 1) return { texto: 'En recorrido' };
+    }
+  }
+  const asignada = rutas.some(r => r.vehiculoId === vehiculo.id && r.paradas?.length);
+  if (!asignada) return { texto: vehiculo.cargaAbordo > 0 ? 'Con carga, sin entrega asignada' : 'Sin entrega asignada' };
+  return { texto: 'Entrega programada' };
 }
 
 /**

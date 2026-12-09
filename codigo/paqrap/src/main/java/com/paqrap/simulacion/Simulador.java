@@ -99,10 +99,9 @@ import java.util.Objects;
  * más allá es la hora de acondicionamiento de una entrega ya hecha: la unidad está dentro de las
  * instalaciones del cliente y de ahí no se la puede mover.
  *
- * Nada más queda comprometido. Una unidad que salió hacia un cliente puede ser redirigida hacia
- * otro en la planificación siguiente, que es lo que el caso describe al hablar de reasignar
- * productos en camino hacia el cliente más crítico, y lo que la hoja de respuestas pide al
- * indicar que toda unidad, en el almacén o en ruta, se replanifica en cada iteración.
+ * Se conserva el siguiente cliente de una entrega que ya salió con carga para evitar cambios
+ * de destino repetidos y unidades abandonadas entre cortes. Los demás pedidos se reoptimizan.
+ * Averías, mantenimiento o pérdida de factibilidad liberan ese pedido para su reasignación.
  *
  * <h2>La carga a bordo</h2>
  *
@@ -391,6 +390,9 @@ public final class Simulador {
         Inventario inventario = new Inventario(almacenes, inicio);
         List<Pedido> pendientes = new ArrayList<>();
         List<Entrega> entregas = new ArrayList<>();
+        // Solo regresan autos que ya atendieron una entrega; no se reposiciona la flota inicial.
+        // Una entrega ya iniciada con carga no desaparece al renovar el resto del plan.
+        Map<String, Ruta> entregasEnCurso = new LinkedHashMap<>();
         List<Pedido> vencidos = new ArrayList<>();
         List<Pedido> inalcanzables = new ArrayList<>();
 
@@ -400,6 +402,8 @@ public final class Simulador {
 
         List<MedicionDePlanificacion> mediciones = new ArrayList<>();
         Map<String, CargaEnAlmacen> cargaDeLaUnidad = new LinkedHashMap<>();
+        Map<String, Almacen> destinosRetorno = new LinkedHashMap<>();
+        Set<String> entregaronFueraDeAlmacen = new HashSet<>();
         Map<String, Averia> averiadas = new LinkedHashMap<>();
         List<Averia> averiasOcurridas = new ArrayList<>();
         Acumulado acumulado = new Acumulado();
@@ -471,7 +475,10 @@ public final class Simulador {
                 recepcionDesde = corte;
             }
 
-            if (!pendientes.isEmpty()) {
+            List<Trayecto> trayectos = new ArrayList<>();
+            Set<String> comprometidos = new HashSet<>();
+            boolean huboPlan = !pendientes.isEmpty();
+            if (huboPlan) {
                 EstadoOperacion estado = new EstadoOperacion(
                         reloj,
                         List.copyOf(pendientes),
@@ -481,7 +488,7 @@ public final class Simulador {
 
                 observador.alIniciarPlanificacion(reloj);
                 long antes = System.nanoTime();
-                Solucion plan = planificador.planificar(estado, parametros);
+                Solucion plan = planificarConContinuidad(estado, entregasEnCurso);
                 long ta = (System.nanoTime() - antes) / 1_000_000L;
                 computo += ta;
                 iteraciones++;
@@ -513,16 +520,33 @@ public final class Simulador {
                 reconciliarParticiones(plan, pendientes);
 
                 int antesDeEjecutar = entregas.size();
-                List<Trayecto> trayectos = new ArrayList<>();
                 ejecutar(plan, reloj, corte, unidades, inventario, cargaDeLaUnidad,
-                        pendientes, entregas, acumulado, trayectos);
-                observador.alEjecutar(reloj, corte, List.copyOf(trayectos));
+                        pendientes, entregas, acumulado, trayectos, entregasEnCurso);
+                for (int i = antesDeEjecutar; i < entregas.size(); i++) {
+                    entregaronFueraDeAlmacen.add(entregas.get(i).unidad().getId());
+                }
+                Set<String> aunPendientes = new HashSet<>();
+                for (Pedido pedido : pendientes) aunPendientes.add(pedido.getId());
+                for (Ruta ruta : plan.getRutas()) {
+                    if (ruta.getPedidos().stream().anyMatch(p -> aunPendientes.contains(p.getId()))) {
+                        comprometidos.add(ruta.getVehiculo().getId());
+                    }
+                    // Una nueva asignación prevalece sobre el retorno anterior.
+                    destinosRetorno.remove(ruta.getVehiculo().getId());
+                } 
                 for (int i = antesDeEjecutar; i < entregas.size(); i++) {
                     entregasPorDia.merge(entregas.get(i).llegada().toLocalDate(), 1, Integer::sum);
                 }
 
                 partirLosQueNadiePudoTomar(plan, pendientes, unidades);
             }
+
+            retornarUnidades(reloj, corte, unidades, inventario, cargaDeLaUnidad,
+                    destinosRetorno, entregaronFueraDeAlmacen, comprometidos, acumulado, trayectos);
+            if (huboPlan || !trayectos.isEmpty()) observador.alEjecutar(reloj, corte, List.copyOf(trayectos));
+            observador.alRetornos(destinosRetorno.entrySet().stream().collect(
+                    java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                            e -> e.getValue().getId())));
 
             for (Pedido pendiente : List.copyOf(pendientes)) {
                 if (pendiente.getFechaLimite().isBefore(corte)) {
@@ -538,7 +562,7 @@ public final class Simulador {
             reloj = corte;
             trasladarAveriadas(reloj, unidades, cargaDeLaUnidad, averiadas);
             reincorporarReparadas(reloj, unidades, averiadas);
-            observador.alAvanzar(reloj, List.copyOf(unidades.values()));
+            observador.alAvanzar(reloj, disponiblesEn(reloj, unidades));
             observador.alActualizarInventario(reloj, almacenesEn(reloj, inventario));
             esperarElSalto(arranqueDelSalto);
 
@@ -601,7 +625,8 @@ public final class Simulador {
             List<Pedido> pendientes,
             List<Entrega> entregas,
             Acumulado acumulado,
-            List<Trayecto> trayectos
+            List<Trayecto> trayectos,
+            Map<String, Ruta> entregasEnCurso
     ) {
         List<Ruta> viajesDelPlan = plan.getRutas();
 
@@ -614,6 +639,7 @@ public final class Simulador {
             }
 
             Vehiculo unidad = viajes.get(0).getVehiculo();
+            entregasEnCurso.remove(unidad.getId());
             List<MetricasRuta> metricas = evaluador.evaluarPrograma(unidad, viajes, reloj);
 
             Ubicacion posicion = unidad.getUbicacion();
@@ -641,20 +667,17 @@ public final class Simulador {
                     posicion = haciaElAlmacen.posicion();
                     libre = haciaElAlmacen.instante();
                     pasos.add(new Trayecto.Paso(posicion, libre, haciaElAlmacen.llego()
-                            ? Trayecto.Hito.ALMACEN : Trayecto.Hito.CORTE, null, aBordo));
+                            ? Trayecto.Hito.ALMACEN : Trayecto.Hito.CORTE,
+                            null, haciaElAlmacen.llego() ? 0 : aBordo));
                     if (!haciaElAlmacen.llego()) {
                         // El corte la encontró camino al almacén; sigue desde esa esquina.
                         break;
                     }
 
-                    // Si llegaba con producto de un viaje anterior, el plan le dio uno que
-                    // empieza cargando de cero, así que ese sobrante se devuelve. Se acredita al
-                    // almacén y al periodo de los que salió, no al que está visitando ahora:
-                    // devolverlo aquí le regalaría stock a un almacén que nunca lo entregó.
-                    CargaEnAlmacen previa = cargaDeLaUnidad.remove(unidad.getId());
-                    if (aBordo > 0 && previa != null) {
-                        inventario.liberar(previa.almacen(), previa.instante(), aBordo);
-                    }
+                    // El sobrante llega físicamente a este almacén, aunque se hubiera cargado
+                    // en otro periodo o en otro lugar. No se acredita antes del arribo.
+                    cargaDeLaUnidad.remove(unidad.getId());
+                    inventario.devolverEnLlegada(viaje.getAlmacen(), libre, aBordo);
                     aBordo = 0;
 
                     // Se carga el viaje entero de una vez, que es lo que ocurre en el almacén.
@@ -686,6 +709,11 @@ public final class Simulador {
                     posicion = haciaElCliente.posicion();
 
                     if (!haciaElCliente.llego()) {
+                        // Conservar el siguiente destino, no el programa completo. La carga ya
+                        // viaja físicamente hacia este pedido; el resto se vuelve a optimizar.
+                        Ruta continuidad = new Ruta("CONT-" + unidad.getId(), viaje.getAlmacen(), unidad, true);
+                        continuidad.insertarPedido(0, pedido);
+                        entregasEnCurso.put(unidad.getId(), continuidad);
                         pasos.add(new Trayecto.Paso(posicion, haciaElCliente.instante(),
                                 Trayecto.Hito.CORTE, null, aBordo));
                         // Va en camino con el producto encima: no hay entrega que registrar, el
@@ -734,6 +762,165 @@ public final class Simulador {
         }
     }
 
+    /** Retorno real de las unidades sin entregas comprometidas. El plan nuevo puede redirigirlas en cada corte. */
+    private void retornarUnidades(LocalDateTime reloj, LocalDateTime corte,
+            Map<String, Vehiculo> unidades, Inventario inventario,
+            Map<String, CargaEnAlmacen> cargas, Map<String, Almacen> destinos,
+            Set<String> trasEntrega, Set<String> comprometidos,
+            Acumulado acumulado, List<Trayecto> trayectos) {
+        for (Vehiculo unidad : List.copyOf(unidades.values())) {
+            String id = unidad.getId();
+            if (comprometidos.contains(id) || !unidad.getEstado().admiteAsignacion()) {
+                destinos.remove(id);
+                continue;
+            }
+            if (!trasEntrega.contains(id) && !destinos.containsKey(id)) continue;
+            LocalDateTime salida = Evaluador.libreDesde(unidad, reloj);
+            if (!salida.isBefore(corte) || mantenimiento.enMantenimiento(id, salida)) continue;
+            Almacen destino = destinos.get(id);
+            if (destino != null && (!Double.isFinite(recorrido(
+                    unidad.getUbicacion(), destino.getUbicacion(), salida, unidad))
+                    || (unidad.getCargaABordo() == 0 && !destino.esInventarioInfinito()
+                    && inventario.disponible(destino, salida) <= 0))) {
+                destinos.remove(id);
+                destino = null;
+            }
+            if (destino == null) {
+                // El retorno sin nueva asignación conserva el almacén de carga de los sobrantes.
+                destino = elegirAlmacenDeRetorno(unidad, salida, inventario, cargas.get(id));
+                if (destino == null) continue;
+                destinos.put(id, destino);
+            }
+            if (unidad.getUbicacion().equals(destino.getUbicacion())) {
+                devolverSobrante(unidad, cargas, inventario, salida);
+                List<Trayecto.Paso> llegada = List.of(new Trayecto.Paso(
+                        unidad.getUbicacion(), salida, Trayecto.Hito.FIN_RETORNO, null, 0));
+                int indicePrevio = -1;
+                for (int i = 0; i < trayectos.size(); i++) {
+                    if (trayectos.get(i).unidadId().equals(id)) { indicePrevio = i; break; }
+                }
+                if (indicePrevio < 0) {
+                    trayectos.add(new Trayecto(id, llegada));
+                } else {
+                    List<Trayecto.Paso> unidos = new ArrayList<>(trayectos.get(indicePrevio).pasos());
+                    unidos.addAll(llegada);
+                    trayectos.set(indicePrevio, new Trayecto(id, unidos));
+                }
+                unidades.put(id, unidad.tras(unidad.getUbicacion(), salida, 0));
+                destinos.remove(id);
+                trasEntrega.remove(id);
+                continue;
+            }
+            LocalDateTime finPermitido = corte;
+            LocalDateTime medianoche = salida.toLocalDate().plusDays(1).atStartOfDay();
+            if (medianoche.isBefore(corte) && mantenimiento.enMantenimiento(id, medianoche)) {
+                finPermitido = medianoche;
+            }
+            Avance avance = avanzar(unidad.getUbicacion(), destino.getUbicacion(), salida, finPermitido, unidad,
+                    finPermitido.equals(corte));
+            if (avance.kilometros() <= 0 && !avance.llego()) continue;
+            acumulado.sumar(avance.kilometros(), unidad.getCostoPorKm());
+            int carga = unidad.getCargaABordo();
+            List<Trayecto.Paso> pasos = new ArrayList<>();
+            pasos.add(new Trayecto.Paso(unidad.getUbicacion(), salida, Trayecto.Hito.INICIO_RETORNO, null, carga));
+            pasos.add(new Trayecto.Paso(avance.posicion(), avance.instante(),
+                avance.llego() ? Trayecto.Hito.FIN_RETORNO : Trayecto.Hito.CORTE,
+                null, avance.llego() ? 0 : carga));
+            // La entrega y el retorno pueden ocurrir en la misma ventana. Publicar un solo
+            // trayecto por unidad conserva ambos tramos al preparar la animacion del mapa.
+            int indicePrevio = -1;
+            for (int i = 0; i < trayectos.size(); i++) {
+                if (trayectos.get(i).unidadId().equals(id)) { indicePrevio = i; break; }
+            }
+            if (indicePrevio < 0) {
+                trayectos.add(new Trayecto(id, pasos));
+            } else {
+                List<Trayecto.Paso> unidos = new ArrayList<>(trayectos.get(indicePrevio).pasos());
+                unidos.addAll(pasos);
+                trayectos.set(indicePrevio, new Trayecto(id, unidos));
+            }
+            if (avance.llego()) {
+                devolverSobrante(unidad, cargas, inventario, avance.instante());
+                carga = 0;
+                destinos.remove(id);
+                trasEntrega.remove(id);
+            }
+            unidades.put(id, unidad.tras(avance.posicion(), avance.instante(), carga));
+        }
+    }
+
+    private void devolverSobrante(Vehiculo unidad, Map<String, CargaEnAlmacen> cargas,
+            Inventario inventario, LocalDateTime llegada) {
+        CargaEnAlmacen origen = cargas.remove(unidad.getId());
+        if (origen != null && unidad.getCargaABordo() > 0) {
+            inventario.devolverEnLlegada(origen.almacen(), llegada, unidad.getCargaABordo());
+        }
+    }
+
+    private Almacen elegirAlmacenDeRetorno(Vehiculo unidad, LocalDateTime salida,
+            Inventario inventario, CargaEnAlmacen carga) {
+        if (unidad.getCargaABordo() > 0 && carga == null) return null;
+        if (carga != null && unidad.getCargaABordo() > 0) {
+            return Double.isFinite(recorrido(unidad.getUbicacion(), carga.almacen().getUbicacion(),
+                    salida, unidad)) ? carga.almacen() : null;
+        }
+        Almacen elegido = null;
+        double mejorCosto = Double.POSITIVE_INFINITY;
+        for (Almacen candidato : almacenes) {
+            if (!candidato.esInventarioInfinito() && inventario.disponible(candidato, salida) <= 0) continue;
+            double km = recorrido(unidad.getUbicacion(), candidato.getUbicacion(), salida, unidad);
+            if (!Double.isFinite(km)) continue;
+            double costo = km * unidad.getCostoPorKm();
+            if (costo < mejorCosto || (costo == mejorCosto && candidato.esInventarioInfinito()
+                    && elegido != null && !elegido.esInventarioInfinito())) {
+                elegido = candidato;
+                mejorCosto = costo;
+            }
+        }
+        return elegido;
+    }
+
+    /**
+     * Reserva solo la entrega que quedó a medio recorrer. Evita que una reoptimización quite
+     * todo el trabajo a una unidad cargada o cambie su destino en cada corte. Una avería,
+     * mantenimiento, vencimiento o camino infactible libera la reserva para su reasignación.
+     */
+    private Solucion planificarConContinuidad(EstadoOperacion estado, Map<String, Ruta> enCurso) {
+        List<Ruta> continuaciones = new ArrayList<>();
+        Set<String> unidadesReservadas = new HashSet<>();
+        Set<String> pedidosReservados = new HashSet<>();
+        for (Map.Entry<String, Ruta> entrada : List.copyOf(enCurso.entrySet())) {
+            Vehiculo unidad = estado.getVehiculos().stream()
+                    .filter(v -> v.getId().equals(entrada.getKey())).findFirst().orElse(null);
+            Pedido pedido = entrada.getValue().getPedidos().get(0);
+            if (unidad == null || !unidad.getEstado().admiteAsignacion()
+                    || !estado.getPedidos().contains(pedido)
+                    || unidad.getCargaABordo() < pedido.getCantidad()) {
+                enCurso.remove(entrada.getKey());
+                continue;
+            }
+            Ruta ruta = new Ruta(entrada.getValue().getId(), entrada.getValue().getAlmacen(), unidad, true);
+            ruta.insertarPedido(0, pedido);
+            if (!evaluador.evaluarPrograma(unidad, List.of(ruta), estado.getReloj()).get(0).factible()) {
+                enCurso.remove(entrada.getKey());
+                continue;
+            }
+            continuaciones.add(ruta);
+            unidadesReservadas.add(unidad.getId());
+            pedidosReservados.add(pedido.getId());
+        }
+        EstadoOperacion restante = new EstadoOperacion(estado.getReloj(),
+                estado.getPedidos().stream().filter(p -> !pedidosReservados.contains(p.getId())).toList(),
+                estado.getAlmacenes(),
+                estado.getVehiculos().stream().filter(v -> !unidadesReservadas.contains(v.getId())).toList());
+        Solucion plan = restante.getPedidos().isEmpty() || restante.getVehiculos().isEmpty()
+                ? new Solucion() : planificador.planificar(restante, parametros);
+        if (restante.getVehiculos().isEmpty()) plan.agregarPedidosNoAsignados(restante.getPedidos());
+        for (Ruta ruta : continuaciones) plan.agregarRuta(ruta);
+        evaluador.sincronizarMetricas(plan, estado);
+        return plan;
+    }
+
     /**
      * Mueve la unidad hacia un punto sin pasarse del corte.
      *
@@ -754,6 +941,24 @@ public final class Simulador {
             LocalDateTime corte,
             Vehiculo unidad
     ) {
+        return avanzar(origen, destino, salida, corte, unidad, true);
+    }
+
+    /**
+     * @param terminaLaCuadra si el corte encuentra a la unidad a mitad de una cuadra, la termina:
+     *     queda en la esquina siguiente, ocupada hasta la hora en que llega. Sin esto el tramo ya
+     *     recorrido se perdía en cada corte, y con cortes más cortos que una cuadra (los 20 s de la
+     *     operación día a día; un auto tarda 1,5 min por cuadra) la unidad nunca salía. Es falso
+     *     cuando el límite es duro, como la medianoche de un mantenimiento.
+     */
+    private Avance avanzar(
+            Ubicacion origen,
+            Ubicacion destino,
+            LocalDateTime salida,
+            LocalDateTime corte,
+            Vehiculo unidad,
+            boolean terminaLaCuadra
+    ) {
         if (origen.equals(destino)) {
             return new Avance(origen, salida, 0.0, true);
         }
@@ -768,8 +973,10 @@ public final class Simulador {
         if (!llegada.isAfter(corte)) {
             return new Avance(destino, llegada, kilometros, true);
         }
-        return hastaDondeLlego(origen, destino, salida, corte, unidad);
+        return hastaDondeLlego(origen, destino, salida, corte, unidad, terminaLaCuadra);
     }
+
+    private static final double UN_SEGUNDO_EN_HORAS = 1.0 / 3600;
 
     /** Recorre el camino esquina por esquina y se detiene en la última que alcanzó antes del corte. */
     private Avance hastaDondeLlego(
@@ -777,7 +984,8 @@ public final class Simulador {
             Ubicacion destino,
             LocalDateTime salida,
             LocalDateTime corte,
-            Vehiculo unidad
+            Vehiculo unidad,
+            boolean terminaLaCuadra
     ) {
         List<Ubicacion> camino = distancias.camino(
                 origen, destino, salida, unidad.getVelocidadKmH());
@@ -792,16 +1000,24 @@ public final class Simulador {
 
         for (int i = 1; i < camino.size(); i++) {
             LocalDateTime siguiente = Turnos.avanzar(instante, horasPorCuadra);
-            if (siguiente.isAfter(corte)) {
+            boolean despuesDelCorte = siguiente.isAfter(corte);
+            // Solo termina la cuadra si de verdad avanzó en ella antes del corte: no si el
+            // refrigerio la tenía detenida desde la esquina.
+            if (despuesDelCorte && !(terminaLaCuadra && !Turnos.avanzar(instante, UN_SEGUNDO_EN_HORAS).isAfter(corte))) {
                 break;
             }
             posicion = camino.get(i);
             instante = siguiente;
             kilometros += Ciudad.KM_POR_ARISTA;
+            if (despuesDelCorte) {
+                break;
+            }
         }
 
-        boolean llego = posicion.equals(destino);
-        return new Avance(posicion, llego ? instante : corte, kilometros, llego);
+        // Si la esquina terminada es el destino, la llegada es posterior al corte: se registra en
+        // el corte siguiente, cuando la unidad ya está allí (origen igual a destino).
+        boolean llego = posicion.equals(destino) && !instante.isAfter(corte);
+        return new Avance(posicion, terminaLaCuadra || llego ? instante : corte, kilometros, llego);
     }
 
     /** Hasta dónde y hasta cuándo avanzó una unidad dentro de un salto del reloj. */

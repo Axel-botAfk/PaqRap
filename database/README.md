@@ -150,3 +150,16 @@ Las reglas que involucran varias filas siguen en la capa de dominio/transacción
 - `Pedido` documenta una hora de acondicionamiento **por entrega**, pero `partirEn` hace que solo la primera parte pague esa hora. La columna `pedido_parte.paga_acondicionamiento` preserva el valor actual del objeto; el SQL no corrige el algoritmo. Si el requisito es una hora por visita, ajustar `Pedido.parte`, `Evaluador` y pruebas antes de cambiar la carga de partes.
 - `Pedido` no tiene una fábrica pública para reconstruir partes con `idOriginal` y el flag desde SQL. Sin esa pequeña API de rehidratación se pueden guardar partes, pero no recuperar exactamente una corrida parcial después de reiniciar.
 - La guía de implementación de semana 8 excluía BD en aquella entrega. Esta implementación responde al nuevo alcance solicitado; no implica que el backend ya haya migrado de archivos/memoria a MySQL.
+
+## Carga y borrado desde la aplicación
+
+La cuenta `paqrap_app` nace de solo lectura. La pantalla Pedidos > Carga masiva (perfil `mysql`)
+guarda ventas y bloqueos con las mismas tablas y reglas de esta guía (`archivo_fuente`, `pedido`,
+`bloqueo`, `bloqueo_vertice`, `cliente`, `ubicacion`) y también puede borrarlos, por lo que necesita
+INSERT y DELETE sobre esas tablas. [`permisos_carga.sql`](permisos_carga.sql) los concede, solo a
+nivel de tabla y sin UPDATE, DROP ni ALTER; en Docker se aplica solo al crear el volumen.
+
+Cada carga es una transacción. Un mes de ventas se guarda siempre como `ventas.AAAAMM.txt` y uno de
+bloqueos como `bloqueo.AAMM.txt`: cargar de nuevo el mismo mes lo reemplaza. «Eliminar todo» deja
+la base sin pedidos, bloqueos ni resultados de corridas y conserva el esquema, `vehiculo`,
+`almacen`, `tipo_vehiculo` y las ubicaciones de los almacenes (equivale a `scripts_bd/limpiar_datos.sql`).

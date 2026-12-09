@@ -8,6 +8,7 @@ import { aIso, aMs, crearRelojAnclado, desfaseConServidor, transcurridoObjetivo,
   tiempoRealTranscurrido } from './reloj.js';
 import { DURACION_5_DIAS_MIN } from './formato.js';
 import BarraSuperior from './components/BarraSuperior.jsx';
+import ResumenEstado from './components/ResumenEstado.jsx';
 import BarraLateral from './components/BarraLateral.jsx';
 import { ESCENARIO_DE_SECCION, TITULOS_SECCION, seccionActiva } from './secciones.js';
 import Riel from './components/Riel.jsx';
@@ -68,6 +69,7 @@ export default function App() {
   // La operación día a día no usa el catálogo del mes: sus almacenes y sus bloqueos (los que se
   // registran mientras corre) vienen aparte.
   const [almacenesBase, setAlmacenesBase] = useState(LISTA_VACIA);
+  const [refrigerioBase, setRefrigerioBase] = useState(null);
   const [bloqueosOperacion, setBloqueosOperacion] = useState(LISTA_VACIA);
   const [ejecucion, setEjecucion] = useState(null);
   const [id, setId] = useState(() => {
@@ -123,7 +125,7 @@ export default function App() {
   const [medicionInicio, setMedicionInicio] = useState(null);
   const estadoPrevio = useRef(null);
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [rielAbierto, setRielAbierto] = useState(false);
+  const [rielAbierto, setRielAbierto] = useState(true);
   // Lugar de la cabecera donde el mapa pone sus controles, para no taparse con ellos.
   const [ranuraControles, setRanuraControles] = useState(null);
 
@@ -166,6 +168,7 @@ export default function App() {
 
   useEffect(() => {
     api.almacenes().then(setAlmacenesBase).catch(() => {});
+    api.refrigerio().then(setRefrigerioBase).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -369,8 +372,8 @@ export default function App() {
     const intervalo = setInterval(cargar, 3000);
     return () => { activo = false; clearInterval(intervalo); };
   }, [idOperacion]);
-  const mapaOperacion = useMemo(() => ({ almacenes: almacenesBase, bloqueos: bloqueosOperacion }),
-    [almacenesBase, bloqueosOperacion]);
+  const mapaOperacion = useMemo(() => ({ almacenes: almacenesBase, bloqueos: bloqueosOperacion,
+    refrigerio: refrigerioBase }), [almacenesBase, bloqueosOperacion, refrigerioBase]);
   const mapaVista = vista === 'operacion' || idOperacion ? mapaOperacion : mapaDatos;
 
   useEffect(() => {
@@ -651,7 +654,7 @@ export default function App() {
     setVista(destino);
     if (ES_MAPA(destino) && destino !== vista) {
       setMenuAbierto(false);
-      setRielAbierto(false);
+      setRielAbierto(true);
     }
     if (destino === 'operacion') setEscenario('OPERACION_DIARIA');
     else if (destino === 'simulacion') setEscenario(escenarioSimulacion.current);
@@ -909,10 +912,11 @@ export default function App() {
 
   const enMapa = ES_MAPA(vista);
 
-  return <div className={`app ${menuAbierto ? '' : 'mini'} ${enMapa ? 'mapview' : ''} ${vista === 'operacion' ? 'vista-operacion' : ''} ${enMapa && rielAbierto ? 'con-riel' : ''}`}>
+  return <div className={`app ui-encuadrada ${menuAbierto ? '' : 'mini'} ${enMapa ? 'mapview' : ''} ${vista === 'operacion' ? 'vista-operacion' : ''} ${enMapa && rielAbierto ? 'con-riel' : ''}`}>
     <BarraSuperior titulo={TITULOS_SECCION[seccionActiva(vista, escenario)]} menuAbierto={menuAbierto} ejecucion={ejecucion}
       alAlternarMenu={() => setMenuAbierto(!menuAbierto)} enMapa={enMapa}
-      ahoraReal={enMapa ? ahora : null} instanteSimulado={ejecucion ? instanteReproducido : null}
+      estadoOperacion={<ResumenEstado vehiculos={vehiculosDelInstante} inventario={inventarioDelInstante}
+        mapaDatos={mapaVista} umbrales={umbrales} habilitado={!!ejecucion} />}
       alRanuraControles={setRanuraControles} />
 
     <BarraLateral vista={vista} escenario={escenario} alCambiar={cambiarSeccion} />
@@ -923,7 +927,7 @@ export default function App() {
       <button type="button" onClick={() => setError('')} aria-label="Cerrar mensaje">×</button>
     </div>}
 
-    {enMapa && <>
+    {enMapa && <div className="espacio-simulacion">
       <section className="mapsec">
         <Mapa key={id || 'sin-ejecucion'} ejecucion={ejecucion} rutas={rutasVisibles}
           calculandoRutas={calculandoRutas} rutaSeleccionada={rutaSeleccionada}
@@ -934,6 +938,7 @@ export default function App() {
           estadosPedido={estadosPedido}
           pedidosDelInstante={pedidosDelInstante}
           modoOperacion={vista === 'operacion'} transcurridoMs={tiempoRealMs}
+          ahoraReal={ahora}
           stockDelInstante={!!inventarioDelInstante} averias={averias}
           unidadSeleccionada={unidadSeleccionada} alSeleccionarUnidad={setUnidadSeleccionada}
           almacenSeleccionado={almacenSeleccionado} alSeleccionarAlmacen={setAlmacenSeleccionado}
@@ -948,7 +953,7 @@ export default function App() {
             setReproduciendo(!reproduciendo);
           }} alCambiarPaso={setPasoMs}
           instante={instanteReproducido || (dia ? `${dia}T${hora}:00` : null)}
-          indicadoresPedidos={indicadoresPedidos} mostrarIndicadores={!!ejecucion}
+          mostrarIndicadores={!!ejecucion}
           ranuraControles={ranuraControles} />
         {seleccionEnvio && <div className="envio-en-mapa" role="status">
           <span><b>{seleccionEnvio.tipo === 'original' ? 'Envío' : 'Fracción'} {seleccionEnvio.id}</b>
@@ -985,11 +990,13 @@ export default function App() {
           alGuardarUmbrales={valores => setUmbrales(guardarUmbrales(valores))}
           alRestablecerUmbrales={() => setUmbrales(olvidarUmbrales())}
           alVerReporte={() => setReporteAbierto(true)}
-          medicionInicio={medicionInicio?.id === id ? medicionInicio : null} />
+          medicionInicio={medicionInicio?.id === id ? medicionInicio : null}
+          indicadoresPedidos={indicadoresPedidos} pedidosDelInstante={pedidosDelInstante}
+          alAbrirPedidos={() => cambiarVista('pedidos')} />
       </Riel>
       {reporteAbierto && ejecucion && <ReportePlan ejecucion={ejecucion} planes={planes}
         alCerrar={() => setReporteAbierto(false)} />}
-    </>}
+    </div>}
 
     {vista === 'pedidos' && <div className="sheet sheet-pedidos">
       <HojaPedidos ejecucion={ejecucion} estadosPedido={estadosPedido} planes={planes}

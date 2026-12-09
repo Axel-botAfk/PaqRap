@@ -71,6 +71,8 @@ export function filasDeUnidades(vehiculos, rutas, trayectos = null, instante = n
       estado: vehiculo.estado,
       ubicacion: vehiculo.ubicacion,
       origenId: vehiculo.origenId || null,
+      retornoId: vehiculo.retornoId || null,
+      retornando: Boolean(vehiculo.retornando),
       minutosAlOrigen: Number.isFinite(vehiculo.minutosAlOrigen) ? vehiculo.minutosAlOrigen : null,
       // Al destino: por calles desde el nodo del corte, sin desvíos por bloqueos. Al origen y
       // recorridos: los publica el servidor (el primero ya considera los bloqueos).

@@ -7,6 +7,7 @@ import com.paqrap.planificador.EstadoOperacion;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Enganche para mirar la corrida mientras ocurre.
@@ -42,6 +43,9 @@ public interface Observador {
      * {@link #alAvanzar}; las unidades que no aparecen se quedaron quietas.
      */
     default void alEjecutar(LocalDateTime desde, LocalDateTime hasta, List<Trayecto> trayectos) { }
+
+    /** Destino de los retornos que siguen en curso al cierre del salto. */
+    default void alRetornos(Map<String, String> destinos) { }
 
     /** Posiciones ya ejecutadas al cierre de cada salto; no son rutas futuras. */
     default void alAvanzar(LocalDateTime reloj, List<Vehiculo> vehiculos) { }

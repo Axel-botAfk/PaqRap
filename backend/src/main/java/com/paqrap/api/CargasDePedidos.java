@@ -109,6 +109,15 @@ final class CargasDePedidos {
         return quitada != null;
     }
 
+    /** Quita todas las cargas hechas desde la pantalla; devuelve cuántos meses había. */
+    synchronized int eliminarTodas() {
+        int quitadas = 0;
+        for (YearMonth periodo : List.copyOf(cargas.keySet())) {
+            if (eliminar(periodo)) quitadas++;
+        }
+        return quitadas;
+    }
+
     /** Recorre todas las líneas y junta los fallos; no se detiene en el primero. */
     static Validacion validar(String texto, YearMonth periodo) {
         String[] lineas = texto.split("\n", -1);
@@ -132,7 +141,7 @@ final class CargasDePedidos {
         return new Validacion(List.copyOf(pedidos), List.copyOf(errores), correlativo);
     }
 
-    private static String motivoDeRechazo(String linea, YearMonth periodo) {
+    static String motivoDeRechazo(String linea, YearMonth periodo) {
         Matcher m = REGISTRO.matcher(linea);
         if (!m.matches()) return "No tiene el formato ##d##h##m:posX,posY,cliente,qq,hl.";
         try {

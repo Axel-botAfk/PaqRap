@@ -87,14 +87,30 @@ public final class ApiModels {
     public record VehiculoVista(
             String id, String tipo, Coordenada ubicacion, String estado, int capacidad,
             int cargaAbordo, String origenId, Double minutosAlOrigen,
-            /** Km por calles hasta el almacén de la última carga, con los bloqueos del instante. */
+            /** Km por calles hasta el almacén de referencia o retorno, con los bloqueos del instante. */
             Double kmAlOrigen,
             /** Km recorridos desde la última carga en almacén, sumados entre hitos del trayecto. */
-            Double kmRecorridos
+            Double kmRecorridos,
+            String retornoId, boolean retornando,
+            /** Fin de una atención ya iniciada; no confundir con una detención sin plan. */
+            LocalDateTime disponibleDesde
     ) {
         public VehiculoVista(String id, String tipo, Coordenada ubicacion, String estado,
+                             int capacidad, int cargaAbordo, String origenId, Double minutosAlOrigen,
+                             Double kmAlOrigen, Double kmRecorridos) {
+            this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, origenId, minutosAlOrigen,
+                    kmAlOrigen, kmRecorridos, null, false, null);
+        }
+        public VehiculoVista(String id, String tipo, Coordenada ubicacion, String estado,
                              int capacidad, int cargaAbordo) {
-            this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, null, null, null, null);
+            this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, null, null, null, null,
+                    null, false, null);
+        }
+        public VehiculoVista(String id, String tipo, Coordenada ubicacion, String estado,
+                int capacidad, int cargaAbordo, String origenId, Double minutosAlOrigen,
+                Double kmAlOrigen, Double kmRecorridos, LocalDateTime disponibleDesde) {
+            this(id, tipo, ubicacion, estado, capacidad, cargaAbordo, origenId,
+                    minutosAlOrigen, kmAlOrigen, kmRecorridos, null, false, disponibleDesde);
         }
     }
 
@@ -117,7 +133,11 @@ public final class ApiModels {
      */
     public record PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas,
                             LocalDateTime hasta, List<TrayectoVista> trayectos,
-                            List<PedidoVista> noAsignados) {
+                            List<PedidoVista> noAsignados, boolean soloRetorno) {
+        public PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas,
+                         LocalDateTime hasta, List<TrayectoVista> trayectos, List<PedidoVista> noAsignados) {
+            this(indice, reloj, rutas, hasta, trayectos, noAsignados, false);
+        }
         public PlanVista(long indice, LocalDateTime reloj, List<RutaVista> rutas) {
             this(indice, reloj, rutas, null, List.of(), List.of());
         }
@@ -260,6 +280,34 @@ public final class ApiModels {
                                       LocalDateTime ultimaRecepcion, boolean persistente) { }
     public record BloqueosCargadosVista(List<BloqueoVista> aceptados,
                                         List<LineaRechazadaVista> rechazados) { }
+    public record HorarioRefrigerioVista(List<Integer> horasInicio, int duracionMinutos) {
+        static HorarioRefrigerioVista delMotor() {
+            return new HorarioRefrigerioVista(com.paqrap.modelo.Turnos.horasDeRefrigerio(),
+                    (int) Math.round(com.paqrap.modelo.Turnos.HORAS_DE_REFRIGERIO * 60));
+        }
+    }
     public record MapaDatosVista(List<AlmacenVista> almacenes,
-                                 List<BloqueoVista> bloqueos) { }
+                                 List<BloqueoVista> bloqueos, HorarioRefrigerioVista refrigerio) {
+        public MapaDatosVista(List<AlmacenVista> almacenes, List<BloqueoVista> bloqueos) {
+            this(almacenes, bloqueos, HorarioRefrigerioVista.delMotor());
+        }
+    }
+
+    /** Archivo de ventas o de bloqueos guardado en la base y cuántos registros aportó. */
+    public record ArchivoBaseVista(long id, String tipo, String nombre, LocalDate periodoInicio,
+                                   LocalDate periodoFin, int registros, LocalDateTime primero,
+                                   LocalDateTime ultimo) { }
+    /** Estado de la base para la pantalla de carga; {@code disponible} es falso en modo archivos. */
+    public record EstadoBaseVista(boolean disponible, String fuente, int pedidos, int bloqueos,
+                                  int mantenimientos, int pedidosManuales, int mesesEnMemoria,
+                                  List<ArchivoBaseVista> archivos) { }
+    /** Resultado de guardar un archivo en la base; {@code reemplazo} indica que sustituyó a otro. */
+    public record CargaBaseVista(long archivoId, String tipo, String periodo, String nombre,
+                                 int leidas, int registros, int descartados,
+                                 List<LineaRechazadaVista> errores, LocalDateTime primero,
+                                 LocalDateTime ultimo, boolean reemplazo) { }
+    public record VaciarBaseRequest(String confirmacion, Boolean incluirMantenimiento) { }
+    /** Lo que se eliminó al vaciar: filas de la base y cargas que vivían fuera de ella. */
+    public record VaciadoBaseVista(int pedidos, int bloqueos, int mantenimientos, int archivos,
+                                   int mesesEnMemoria, int pedidosManuales) { }
 }

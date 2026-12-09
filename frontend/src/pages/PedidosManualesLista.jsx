@@ -31,7 +31,7 @@ export default function PedidosManualesLista({ periodo, version, operacion = fal
             </table></div>}
     <div className="card-pie">{operacion
       ? 'Altas del mes registradas desde esta pantalla, manuales o por archivo. Los más recientes al final.'
-      : 'Estas altas se suman a los archivos o MySQL y a las cargas mensuales. La tabla del instante inferior muestra su planificación cuando la corrida los procesa.'}
+      : ''}
       {pedidos?.length > 100 && ` Se muestran 100 de ${numero(pedidos.length)} altas.`}</div>
   </div>;
 }

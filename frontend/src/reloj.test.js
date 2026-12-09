@@ -87,15 +87,15 @@ test('corrige el desfase entre el reloj del navegador y el del servidor', () => 
 
 test('la unidad avanza por los hitos de su trayecto y espera en la entrega', () => {
   const preparado = prepararTrayectos([{ vehiculoId: 'A1', pasos: [
-    { ubicacion: { x: 0, y: 0 }, instante: '2026-09-01T02:00:00', hito: 'SALIDA' },
-    { ubicacion: { x: 4, y: 0 }, instante: '2026-09-01T02:04:00', hito: 'ENTREGA' },
-    { ubicacion: { x: 4, y: 0 }, instante: '2026-09-01T03:04:00', hito: 'FIN_ENTREGA' },
-    { ubicacion: { x: 4, y: 2 }, instante: '2026-09-01T03:06:00', hito: 'CORTE' }
+    { ubicacion: { x: 0, y: 10 }, instante: '2026-09-01T02:00:00', hito: 'SALIDA' },
+    { ubicacion: { x: 4, y: 10 }, instante: '2026-09-01T02:04:00', hito: 'ENTREGA' },
+    { ubicacion: { x: 4, y: 10 }, instante: '2026-09-01T03:04:00', hito: 'FIN_ENTREGA' },
+    { ubicacion: { x: 4, y: 12 }, instante: '2026-09-01T03:06:00', hito: 'CORTE' }
   ] }], aMs).get('A1');
-  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T01:00:00')), { x: 0, y: 0 });
-  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T02:02:00')), { x: 2, y: 0 });
-  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T02:30:00')), { x: 4, y: 0 });
-  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T03:05:00')), { x: 4, y: 1 });
-  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T05:00:00')), { x: 4, y: 2 });
+  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T01:00:00')), { x: 0, y: 10 });
+  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T02:02:00')), { x: 2, y: 10 });
+  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T02:30:00')), { x: 4, y: 10 });
+  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T03:05:00')), { x: 4, y: 11 });
+  assert.deepEqual(posicionEnTrayecto(preparado, aMs('2026-09-01T05:00:00')), { x: 4, y: 12 });
   assert.equal(posicionEnTrayecto(undefined, 0), null);
 });

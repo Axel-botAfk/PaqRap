@@ -671,6 +671,7 @@ final class EjecucionesService {
             List<Vehiculo> flota = ejecucion.flota;
             List<Almacen> almacenesBase = datos.almacenes();
             Map<String, Almacen> origenes = new LinkedHashMap<>();
+            Map<String, String> retornosActivos = new HashMap<>();
             for (Vehiculo v : flota) almacenesBase.stream()
                     .filter(a -> a.getUbicacion().equals(v.getUbicacion())).findFirst()
                     .ifPresent(a -> origenes.put(v.getId(), a));
@@ -718,22 +719,38 @@ final class EjecucionesService {
                     public void alEjecutar(LocalDateTime desde, LocalDateTime hasta,
                                            List<Trayecto> trayectos) {
                         Ventana ventana = ejecucion.ventanaEnCurso;
+                        ventana.relojMovimiento = desde;
                         ventana.trayectosIteracion = trayectos.stream().map(Vistas::trayecto).toList();
                         for (TrayectoVista trayecto : ventana.trayectosIteracion) {
                             ventana.trayectos.computeIfAbsent(trayecto.vehiculoId(),
                                     clave -> new ArrayList<>()).addAll(trayecto.pasos());
                             // Distancia entre hitos consecutivos; la carga en almacén inicia otro viaje.
                             var previa = ultimaPosicion.get(trayecto.vehiculoId());
+                            LocalDateTime instantePrevio = desde;
+                            double velocidad = flota.stream().filter(v -> v.getId().equals(trayecto.vehiculoId()))
+                                    .findFirst().orElseThrow().getVelocidadKmH();
                             double km = kmRecorridos.getOrDefault(trayecto.vehiculoId(), 0.0);
                             for (var paso : trayecto.pasos()) {
-                                if (previa != null) km += Math.abs(paso.ubicacion().x() - previa.x())
-                                        + Math.abs(paso.ubicacion().y() - previa.y());
+                                if (previa != null && !previa.equals(paso.ubicacion())) {
+                                    double recorridos = ruteo.calcularKm(
+                                            new com.paqrap.modelo.Ubicacion(previa.x(), previa.y()),
+                                            new com.paqrap.modelo.Ubicacion(paso.ubicacion().x(), paso.ubicacion().y()),
+                                            instantePrevio, velocidad);
+                                    if (Double.isFinite(recorridos)) km += recorridos;
+                                }
                                 if (paso.hito().equals("CARGA")) km = 0.0;
                                 previa = paso.ubicacion();
+                                instantePrevio = paso.instante();
                             }
                             kmRecorridos.put(trayecto.vehiculoId(), km);
                             if (previa != null) ultimaPosicion.put(trayecto.vehiculoId(), previa);
                         }
+                    }
+
+                    @Override
+                    public void alRetornos(Map<String, String> destinos) {
+                        retornosActivos.clear();
+                        retornosActivos.putAll(destinos);
                     }
 
                     @Override
@@ -742,14 +759,19 @@ final class EjecucionesService {
                         if (ventana.desde == null) ventana.desde = ejecucion.ventanaHasta;
                         for (TrayectoVista trayecto : ventana.trayectosIteracion) {
                             for (var paso : trayecto.pasos()) {
-                                if (!paso.hito().equals("CARGA") || paso.instante().isAfter(reloj)) continue;
+                                if ((!paso.hito().equals("CARGA") && !paso.hito().equals("ALMACEN")
+                                        && !paso.hito().equals("FIN_RETORNO"))
+                                        || paso.instante().isAfter(reloj)) continue;
                                 almacenesBase.stream().filter(a ->
                                         Vistas.coordenada(a.getUbicacion()).equals(paso.ubicacion()))
                                         .findFirst().ifPresent(a -> origenes.put(trayecto.vehiculoId(), a));
                             }
                         }
                         List<VehiculoVista> posiciones = vehiculos.stream().map(v -> {
-                            var origen = origenes.get(v.getId());
+                            String retornoId = retornosActivos.get(v.getId());
+                            var origen = retornoId == null ? origenes.get(v.getId())
+                                    : almacenesBase.stream().filter(a -> a.getId().equals(retornoId))
+                                            .findFirst().orElse(null);
                             Double minutos = null;
                             Double kmOrigen = null;
                             if (origen != null && v.getEstado() != EstadoVehiculo.AVERIADO
@@ -762,13 +784,22 @@ final class EjecucionesService {
                             var base = Vistas.vehiculo(v);
                             return new VehiculoVista(base.id(), base.tipo(), base.ubicacion(), base.estado(),
                                     base.capacidad(), base.cargaAbordo(), origen == null ? null : origen.getId(), minutos,
-                                    kmOrigen, kmRecorridos.get(v.getId()));
+                                    kmOrigen, kmRecorridos.get(v.getId()), retornoId, retornoId != null, base.disponibleDesde());
                         }).toList();
                         if (ventana.relojPlan != null) {
                             ventana.planes.add(new PlanVista(-1, ventana.relojPlan, ventana.rutas,
                                     reloj, ventana.trayectosIteracion, ventana.noAsignados));
                             ventana.relojPlan = null;
                         } else if (!ventana.huboPlan) {
+                            // Guardar el retorno aunque ya no haya pedidos y no se invoque el algoritmo.
+                            // Es movimiento operativo, no otra medición de Ta ni otro plan de entregas.
+                            if (ventana.trayectosIteracion.stream().flatMap(t -> t.pasos().stream())
+                                    // La llegada puede caer en un corte posterior al de la salida
+                                    // (cortes de 20 s en la operación): también se publica sola.
+                                    .anyMatch(p -> p.hito().equals("INICIO_RETORNO") || p.hito().equals("FIN_RETORNO"))) {
+                                ventana.planes.add(new PlanVista(-1, ventana.relojMovimiento, List.of(),
+                                        reloj, ventana.trayectosIteracion, List.of(), true));
+                            }
                             // Sin pedidos en cola no hubo plan: nada queda vigente.
                             ventana.rutas = List.of();
                             ventana.noAsignados = List.of();
@@ -928,7 +959,7 @@ final class EjecucionesService {
             }
             for (PlanVista plan : ventana.planes) {
                 ejecucion.planes.addLast(new PlanVista(ejecucion.siguientePlan++, plan.reloj(),
-                        plan.rutas(), plan.hasta(), plan.trayectos(), plan.noAsignados()));
+                        plan.rutas(), plan.hasta(), plan.trayectos(), plan.noAsignados(), plan.soloRetorno()));
                 if (ejecucion.planes.size() > MAX_PLANES) ejecucion.planes.removeFirst();
             }
             if (ventana.inventario != null) ejecucion.inventario = ventana.inventario;
@@ -1147,6 +1178,7 @@ final class EjecucionesService {
         LocalDateTime desde;
         LocalDateTime hasta;
         LocalDateTime relojPlan;
+        LocalDateTime relojMovimiento;
         boolean huboPlan;
         List<RutaVista> rutas;
         List<PedidoVista> noAsignados;

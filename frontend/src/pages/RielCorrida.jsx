@@ -4,6 +4,7 @@ import PanelUnidades from './PanelUnidades.jsx';
 import PanelUmbrales from './PanelUmbrales.jsx';
 import PanelAlmacenes from './PanelAlmacenes.jsx';
 import PanelRendimiento from './PanelRendimiento.jsx';
+import ProductosPopup from './ProductosPopup.jsx';
 import ControlesCorrida from '../components/ControlesCorrida.jsx';
 import PanelOperacion from './PanelOperacion.jsx';
 import IconoUI from '../components/IconoUI.jsx';
@@ -28,9 +29,10 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   almacenSeleccionado = null, alSeleccionarAlmacen = () => {}, trayectos = null,
   umbrales = UMBRALES_POR_OMISION, alGuardarUmbrales = () => {}, planes = [],
   alRestablecerUmbrales = () => {}, estadosPedido = null, alVerReporte = () => {},
-  medicionInicio = null }) {
+  medicionInicio = null, indicadoresPedidos = [], pedidosDelInstante = [], alAbrirPedidos = () => {} }) {
   const activa = controlesDeCorrida(ejecucion?.estado).activa;
   const [corridaSeleccionada, setCorridaElegida] = useState('');
+  const [productosAbiertos, setProductosAbiertos] = useState(false);
   // Con una sola corrida ofrecida ya viene elegida: basta pulsar «Abrir».
   const corridaElegida = cfg.corridasActivas?.some(c => c.id === corridaSeleccionada) ? corridaSeleccionada
     : cfg.corridasActivas?.length === 1 ? cfg.corridasActivas[0].id : '';
@@ -45,7 +47,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   // Costo y distancia del plan vigente. El backend ya los publica por ruta (`RutaVista`); el
   // resumen con el costo total solo llega al terminar la corrida, y esto se ve mientras corre.
   // Antes de iniciar una simulación solo se piden fecha y hora: nada de pedidos ni de flota.
-  const soloConfiguracion = !ejecucion && escenario !== 'OPERACION_DIARIA';
+  const soloConfiguracion = !ejecucion;
   const totalRutas = rutas.reduce((acumulado, ruta) => ({
     km: acumulado.km + (ruta.distanciaKm || 0),
     costo: acumulado.costo + (ruta.costo || 0)
@@ -120,9 +122,26 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
       </Acordeon>
       </>}
 
+    <Acordeon titulo="Preferencias de visualización" abierto={false}>
+      <h4 className="preferencias-titulo">Umbrales del semáforo</h4>
+      <PanelUmbrales umbrales={umbrales} alGuardar={alGuardarUmbrales}
+        alRestablecer={alRestablecerUmbrales} />
+    </Acordeon>
+
+    <div className="productos-acceso">
+      <button type="button" className="btn btn-primary btn-block" aria-haspopup="dialog"
+        aria-expanded={productosAbiertos} onClick={() => setProductosAbiertos(true)}>
+        <IconoUI nombre="caja" size={17} />Lista de productos
+        <span>{ejecucion ? numero(pedidosDelInstante.length) : '—'}</span>
+      </button>
+    </div>
+    {productosAbiertos && <ProductosPopup indicadores={indicadoresPedidos} pedidos={pedidosDelInstante}
+      planes={planes} instante={ejecucion ? instante : null} alCerrar={() => setProductosAbiertos(false)}
+      alSeleccionarEnvio={alSeleccionarEnvio} alAbrirPedidos={alAbrirPedidos} />}
+
     {!soloConfiguracion && <>
-    <Acordeon titulo={<><IconoUI nombre="ruta" size={17}
-      className="rutas-instante-icono" />Rutas del instante</>} nota={numero(rutas.length)}>
+
+    <Acordeon titulo="Rutas del instante" nota={numero(rutas.length)}>
       {calculandoRutas ? <p className="vacio" role="status">Calculando rutas…</p>
         : rutas.length === 0 ? <p className="vacio">No hay rutas planificadas para este instante.</p>
           : <div className="lista-rutas">{rutas.map((ruta, indice) => <button key={`${ruta.id}-${indice}`}
@@ -138,15 +157,14 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
         <b>{decimal(totalRutas.km, ' km')} · S/ {decimal(totalRutas.costo)}</b></p>}
     </Acordeon>
 
-    <Acordeon titulo={<><IconoUI nombre="camion" size={17} />Unidades de transporte</>} abierto={false}
+    <Acordeon titulo="Unidades de transporte" abierto={false}
       nota={vehiculos.length ? numero(vehiculos.length) : null}>
       <PanelUnidades vehiculos={vehiculos} rutas={rutas} averias={averiasDelInstante}
         seleccionada={unidadSeleccionada} alSeleccionar={alSeleccionarUnidad} reloj={instante}
         trayectos={trayectos} umbrales={umbrales} />
     </Acordeon>
 
-    <Acordeon titulo={<><IconoUI nombre="averias" size={18}
-      className="averia-registro-icono" />Registrar avería</>} abierto={false}
+    <Acordeon titulo="Registrar avería" abierto={false}
       nota={averias.length ? numero(averias.length) : null}>
       <form onSubmit={cfg.alRegistrarAveria}>
         <div className="field"><label htmlFor="a-unidad">Placa</label>
@@ -170,10 +188,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
       </form>
     </Acordeon>
 
-    <Acordeon titulo={<><svg className="alm-inventario-icono" width="17" height="17" viewBox="0 0 24 24"
-      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-      aria-hidden="true" focusable="false"><path d="m3 9 9-6 9 6v12H3V9Z"/>
-      <path d="M8 21v-8h8v8M8 13h8M12 7h.01"/></svg>Inventario de almacenes</>} abierto={false}
+    <Acordeon titulo="Inventario de almacenes" abierto={false}
       nota={mapaDatos?.almacenes?.length ? numero(mapaDatos.almacenes.length) : null}>
       <PanelAlmacenes inventario={inventario} mapaDatos={mapaDatos} rutas={rutas}
         planes={planes} instante={instante}
@@ -199,14 +214,6 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
         <div><dt>Replanificaciones por averías</dt><dd>{numero(ejecucion.colapso.replanificaciones)}</dd></div>
       </dl>
     </Acordeon>}
-
-    <Acordeon titulo={<><svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true" focusable="false">
-      <circle cx="5" cy="8" r="4" fill="#E60023" /><circle cx="15" cy="8" r="4" fill="#F5A400" />
-      <circle cx="25" cy="8" r="4" fill="#13A538" />
-    </svg>Umbrales del semáforo</>} abierto={false}>
-      <PanelUmbrales umbrales={umbrales} alGuardar={alGuardarUmbrales}
-        alRestablecer={alRestablecerUmbrales} />
-    </Acordeon>
 
     <Acordeon titulo="Rendimiento del planificador" abierto={false}>
       <PanelRendimiento key={ejecucion?.id || 'sin-corrida'} id={ejecucion?.id}

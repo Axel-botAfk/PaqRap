@@ -3,7 +3,7 @@ import { api } from '../services/api.js';
 import PedidoCargaOperacion from './PedidoCargaOperacion.jsx';
 import { fecha, numero } from '../formato.js';
 import PedidoNuevo from './PedidoNuevo.jsx';
-import PedidoCargaMasiva from './PedidoCargaMasiva.jsx';
+import CargaMasiva from './CargaMasiva.jsx';
 import PedidoSeguimiento from './PedidoSeguimiento.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import EnviosOriginales from './EnviosOriginales.jsx';
@@ -95,7 +95,7 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
       alActualizarDatos={actualizarDatos} />}
     {pestana === 'masiva' && (enOperacion
       ? <PedidoCargaOperacion operacion={operacion} alActualizarDatos={actualizarDatos} />
-      : <PedidoCargaMasiva periodo={periodo} alActualizarDatos={actualizarDatos} />)}
+      : <CargaMasiva fuente={fuente} periodo={periodo} alActualizarDatos={actualizarDatos} />)}
 
     {pestana === 'registrados' && (enSeguimiento
       ? <PedidoSeguimiento pedido={enSeguimiento} planes={planes}

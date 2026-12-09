@@ -145,6 +145,10 @@ class ApiController {
     @GetMapping("/datos/almacenes")
     List<ApiModels.AlmacenVista> almacenes() { return datos.almacenes().stream().map(Vistas::almacen).toList(); }
 
+    /** Horario de refrigerio del motor, también sin depender de un mes: lo dibuja el mapa de la operación. */
+    @GetMapping("/datos/refrigerio")
+    ApiModels.HorarioRefrigerioVista refrigerio() { return ApiModels.HorarioRefrigerioVista.delMotor(); }
+
     @GetMapping("/datos/mapa/{aaaamm}")
     MapaDatosVista mapa(@PathVariable String aaaamm) { return datos.mapa(aaaamm); }
 

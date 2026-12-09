@@ -63,7 +63,8 @@ final class Vistas {
     static VehiculoVista vehiculo(Vehiculo vehiculo) {
         return new VehiculoVista(vehiculo.getId(), vehiculo.getTipo().name(),
                 coordenada(vehiculo.getUbicacion()), vehiculo.getEstado().name(),
-                vehiculo.getCapacidad(), vehiculo.getCargaABordo());
+                vehiculo.getCapacidad(), vehiculo.getCargaABordo(), null, null, null, null,
+                vehiculo.getDisponibleDesde());
     }
 
     static RutaVista ruta(Ruta ruta) {

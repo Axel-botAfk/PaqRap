@@ -173,8 +173,50 @@ class OperacionDiariaTest {
         assertNull(servicio.consultar(nueva).resumen());
     }
 
+    @Test
+    void trasEntregarLaUnidadRegresaAlCentralEnLaOperacion() throws Exception {
+        UUID id = servicio.abrirOperacionDiaria().id();
+        esperar(() -> servicio.consultar(id).ritmo().ventana() >= 1);
+        var alta = servicio.registrarPedido(id, new ApiModels.NuevoPedidoRequest(UUID.randomUUID(), "c0001",
+                new ApiModels.NodoPedidoRequest(31, 14), 24, 36, null, id), pedidos);
+
+        // Con cortes de 20 s, más cortos que una cuadra, la unidad tiene que salir, entregar y volver.
+        esperar(() -> todosLosPlanes(id).stream().filter(ApiModels.PlanVista::soloRetorno)
+                .flatMap(p -> p.trayectos().stream())
+                .anyMatch(t -> t.pasos().stream().anyMatch(p -> p.hito().equals("FIN_RETORNO"))), 6000);
+        var regreso = todosLosPlanes(id).stream().filter(ApiModels.PlanVista::soloRetorno)
+                .flatMap(p -> p.trayectos().stream())
+                .filter(t -> t.pasos().stream().anyMatch(p -> p.hito().equals("FIN_RETORNO"))).findFirst().orElseThrow();
+        assertTrue(regreso.vehiculoId().startsWith("TA"), "lo lleva un auto: " + regreso.vehiculoId());
+        var entrega = todosLosPlanes(id).stream().flatMap(p -> p.trayectos().stream())
+                .flatMap(t -> t.pasos().stream()).filter(p -> alta.id().equals(p.pedidoId())).findFirst();
+        assertTrue(entrega.isPresent(), "la entrega aparece en los trayectos");
+        esperar(() -> servicio.consultar(id).vehiculos().stream().anyMatch(v -> v.id().equals(regreso.vehiculoId())
+                && !v.retornando() && v.ubicacion().equals(new ApiModels.Coordenada(27, 14))));
+        var unidad = servicio.consultar(id).vehiculos().stream()
+                .filter(v -> v.id().equals(regreso.vehiculoId())).findFirst().orElseThrow();
+        assertEquals("ALM-CENTRAL", unidad.origenId());
+        assertNull(unidad.retornoId());
+        assertEquals(Estado.EN_CURSO, servicio.consultar(id).estado(), "la operación sigue abierta");
+    }
+
+    private java.util.List<ApiModels.PlanVista> todosLosPlanes(UUID id) {
+        var todos = new java.util.ArrayList<ApiModels.PlanVista>();
+        long desde = 0;
+        while (true) {
+            var pagina = servicio.planes(id, desde);
+            if (pagina.planes().isEmpty()) return todos;
+            todos.addAll(pagina.planes());
+            desde = pagina.siguiente();
+        }
+    }
+
     private static void esperar(BooleanSupplier condicion) throws InterruptedException {
-        for (int i = 0; i < 1500; i++) {
+        esperar(condicion, 1500);
+    }
+
+    private static void esperar(BooleanSupplier condicion, int intentos) throws InterruptedException {
+        for (int i = 0; i < intentos; i++) {
             if (condicion.getAsBoolean()) return;
             Thread.sleep(10);
         }

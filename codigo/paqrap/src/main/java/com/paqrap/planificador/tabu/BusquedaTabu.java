@@ -8,6 +8,7 @@ import com.paqrap.modelo.Ubicacion;
 import com.paqrap.modelo.Vehiculo;
 import com.paqrap.planificador.ruteo.CalculadorDistancia;
 import com.paqrap.planificador.ConstructorVecinoMasCercano;
+import com.paqrap.planificador.InsercionPorHolgura;
 import com.paqrap.planificador.EstadoOperacion;
 import com.paqrap.planificador.Evaluador;
 import com.paqrap.planificador.SalidaDesdeSuAlmacen;
@@ -26,7 +27,8 @@ import java.util.Set;
  * Búsqueda tabú para el componente planificador de PaqRap.
  *
  * Es uno de los dos algoritmos que el caso pide comparar, y es independiente del otro: su
- * solución de partida la arma {@link ConstructorVecinoMasCercano}, no GRASP. Si arrancara del
+ * solución de partida la arma {@link ConstructorVecinoMasCercano} —o {@link InsercionPorHolgura}
+ * si el objetivo la prefiere—, no GRASP. Si arrancara del
  * resultado de GRASP, la comparación no mediría dos algoritmos sino uno y su fase de mejora.
  * El constructivo inicial se puede sustituir por cualquier otro {@link Planificador}, lo que
  * permite además correr la variante GRASP + tabú como tercer punto de comparación.
@@ -72,23 +74,47 @@ public final class BusquedaTabu implements Planificador {
     private final Evaluador evaluador;
     private final Planificador constructor;
 
+    /**
+     * Segunda construcción de partida, por holgura. Solo la tiene la tabú por defecto.
+     *
+     * El vecino más cercano no mira plazos: si la flota está en el este cuando entra un grupo
+     * de cuatro horas en el oeste, llena cada unidad con los pedidos holgados que tiene al lado
+     * y la búsqueda ya no logra deshacerlo en sus iteraciones. Sobre el mismo corte, la
+     * construcción por holgura atendía siete veces más producto urgente. Se construyen las dos
+     * y se mejora la que el objetivo prefiere, que pondera lo que queda afuera por urgencia;
+     * cuando no hay nada apremiante suelen empatar y gana la de vecino más cercano.
+     */
+    private final Planificador constructorPorHolgura;
+
     public BusquedaTabu(CalculadorDistancia calculadorDistancia) {
         this(new Evaluador(calculadorDistancia));
     }
 
     public BusquedaTabu(Evaluador evaluador) {
-        this(evaluador, new ConstructorVecinoMasCercano(evaluador));
+        this(evaluador, new ConstructorVecinoMasCercano(evaluador), new InsercionPorHolgura(evaluador));
     }
 
     /** Variante con otro constructivo inicial, para experimentar con el punto de partida. */
     public BusquedaTabu(Evaluador evaluador, Planificador constructor) {
+        this(evaluador, constructor, null);
+    }
+
+    private BusquedaTabu(Evaluador evaluador, Planificador constructor, Planificador porHolgura) {
         this.evaluador = Objects.requireNonNull(evaluador);
         this.constructor = Objects.requireNonNull(constructor);
+        this.constructorPorHolgura = porHolgura;
     }
 
     /** Solución de partida, útil para medir cuánto aporta la fase de mejora. */
     public Solucion construirSolucionInicial(EstadoOperacion estado, Parametros parametros) {
-        return constructor.planificar(estado, parametros);
+        Solucion inicial = constructor.planificar(estado, parametros);
+        if (constructorPorHolgura == null) {
+            return inicial;
+        }
+        Solucion porHolgura = constructorPorHolgura.planificar(estado, parametros);
+        return evaluador.objetivo(porHolgura, estado, parametros)
+                < evaluador.objetivo(inicial, estado, parametros) - EPSILON
+                ? porHolgura : inicial;
     }
 
     @Override
@@ -96,7 +122,7 @@ public final class BusquedaTabu implements Planificador {
         Objects.requireNonNull(estado);
         Objects.requireNonNull(parametros);
 
-        Solucion inicial = constructor.planificar(estado, parametros);
+        Solucion inicial = construirSolucionInicial(estado, parametros);
         return mejorar(inicial, estado, parametros);
     }
 

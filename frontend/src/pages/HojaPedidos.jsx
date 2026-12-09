@@ -12,7 +12,7 @@ import HojaBloqueos from './HojaBloqueos.jsx';
 
 const ETIQUETA = {
   PLANIFICADO: ['Planificado', 'n'], EN_RUTA: ['En ruta', 'a'],
-  ENTREGADO: ['Entregado', 'v'], NO_ASIGNADO: ['Sin asignar', 'r']
+  ENTREGADO: ['Entregado', 'v'], NO_ASIGNADO: ['Sin asignar', 'r'], VENCIDO: ['Vencido', 'r']
 };
 
 const PESTANAS = [
@@ -117,6 +117,7 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
           <div className="kpi" style={{ '--k': 'var(--success)' }}><span>ENTREGADOS HASTA ESTE INSTANTE</span><b>{numero(cuenta('ENTREGADO'))}</b><IconoUI nombre="auto" className="kpi-icono" size={32} /></div>
           <div className="kpi" style={{ '--k': 'var(--warning)' }}><span>EN RUTA</span><b>{numero(cuenta('EN_RUTA'))}</b><IconoUI nombre="enviar" className="kpi-icono" size={32} /></div>
           <div className="kpi" style={{ '--k': 'var(--brand-red)' }}><span>SIN ASIGNAR</span><b>{numero(cuenta('NO_ASIGNADO'))}</b><IconoUI nombre="persona" className="kpi-icono" size={32} /></div>
+          <div className="kpi" style={{ '--k': 'var(--brand-red)' }}><span>VENCIDOS</span><b>{numero(cuenta('VENCIDO'))}</b><IconoUI nombre="campana" className="kpi-icono" size={32} /></div>
         </div>
 
         <div className="card">

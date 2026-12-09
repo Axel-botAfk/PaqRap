@@ -377,44 +377,74 @@ export function actividadDeUnidad(vehiculo, instanteMs, rutas, preparado) {
  * Estado de cada pedido en el instante reproducido, deducido de los hitos del simulador.
  *
  * La API solo distingue PLANIFICADO y NO_ASIGNADO: «en ruta» y «entregado» no existen en
- * PedidoVista, así que se derivan aquí recorriendo todos los planes conocidos.
+ * PedidoVista, así que se derivan aquí.
  *
- * Entregado: su hito ENTREGA (o FIN_ENTREGA) ya ocurrió. En ruta: su unidad ya pasó por
- * SALIDA y el pedido sigue pendiente. Hacen falta las dos fuentes del plan, porque los
- * trayectos solo cubren hasta el corte de su ventana: una unidad que sale a las 08:00 con
- * entregas a las 09:30 informa SALIDA, ALMACEN y CORTE y ninguna ENTREGA, y sus paradas
- * seguirían leyéndose como planificadas aunque ya vayan a bordo. Por eso las paradas de la
- * ruta de una unidad que ya salió cuentan como en ruta aunque su trayecto no las alcance.
+ * Entregado: su hito ENTREGA (o FIN_ENTREGA) ya ocurrió, en cualquier plan publicado.
+ *
+ * En ruta: se mira solo el plan vigente, porque cada replanificación puede mover un pedido a
+ * otra unidad o devolverlo a la cola; un «en ruta» de un plan anterior ya no dice nada. Cuenta
+ * lo que la unidad lleva encima: las entregas de su trayecto que todavía no ocurren y que no
+ * esperan una carga posterior al instante, y las paradas del primer viaje de una unidad que ya
+ * salió (los trayectos solo cubren hasta el corte, así que una unidad que sale a las 08:00 con
+ * entregas a las 09:30 no informa ningún hito ENTREGA). Los viajes siguientes todavía no se
+ * cargaron: siguen planificados.
  */
 export function estadosDePedido(planes, instanteMs, aMs) {
   const estados = new Map();
   if (!Number.isFinite(instanteMs)) return estados;
-  for (const plan of planes || []) {
-    if (plan.reloj && aMs(plan.reloj) > instanteMs) continue;
-    const salidas = new Map();
+  const pasados = (planes || []).filter(plan => !plan.reloj || aMs(plan.reloj) <= instanteMs);
+  for (const plan of pasados) {
     for (const trayecto of plan.trayectos || []) {
       for (const paso of trayecto.pasos || []) {
-        const ms = aMs(paso.instante);
-        if (paso.hito === 'SALIDA' && !salidas.has(trayecto.vehiculoId)) {
-          salidas.set(trayecto.vehiculoId, ms);
-        }
-        if (!paso.pedidoId || (paso.hito !== 'ENTREGA' && paso.hito !== 'FIN_ENTREGA')) continue;
-        const salida = salidas.get(trayecto.vehiculoId);
-        if (ms <= instanteMs) estados.set(paso.pedidoId, 'ENTREGADO');
-        else if (salida !== undefined && salida <= instanteMs && !estados.has(paso.pedidoId)) {
-          estados.set(paso.pedidoId, 'EN_RUTA');
-        }
-      }
-    }
-    for (const ruta of plan.rutas || []) {
-      const salida = salidas.get(ruta.vehiculoId);
-      if (salida === undefined || salida > instanteMs) continue;
-      for (const parada of ruta.paradas || []) {
-        if (!estados.has(parada.id)) estados.set(parada.id, 'EN_RUTA');
+        if (paso.pedidoId && (paso.hito === 'ENTREGA' || paso.hito === 'FIN_ENTREGA')
+          && aMs(paso.instante) <= instanteMs) estados.set(paso.pedidoId, 'ENTREGADO');
       }
     }
   }
+
+  const vigente = planVigenteDeEntregas(pasados, aMs);
+  if (!vigente) return estados;
+  const salidas = new Map();
+  for (const trayecto of vigente.trayectos || []) {
+    let cargaPendiente = false;
+    for (const paso of trayecto.pasos || []) {
+      const ms = aMs(paso.instante);
+      if (paso.hito === 'SALIDA' && !salidas.has(trayecto.vehiculoId)) {
+        salidas.set(trayecto.vehiculoId, ms);
+      }
+      // Lo que se entrega después de una carga futura todavía no va a bordo.
+      if (paso.hito === 'CARGA' && ms > instanteMs) cargaPendiente = true;
+      if (!paso.pedidoId || paso.hito !== 'ENTREGA' || estados.has(paso.pedidoId)) continue;
+      const salida = salidas.get(trayecto.vehiculoId);
+      if (salida !== undefined && salida <= instanteMs && !cargaPendiente) {
+        estados.set(paso.pedidoId, 'EN_RUTA');
+      }
+    }
+  }
+  const primerViaje = new Set();
+  for (const ruta of vigente.rutas || []) {
+    if (primerViaje.has(ruta.vehiculoId)) continue;
+    primerViaje.add(ruta.vehiculoId);
+    const salida = salidas.get(ruta.vehiculoId);
+    if (salida === undefined || salida > instanteMs) continue;
+    for (const parada of ruta.paradas || []) {
+      if (!estados.has(parada.id)) estados.set(parada.id, 'EN_RUTA');
+    }
+  }
   return estados;
+}
+
+/** Último plan de entregas publicado hasta el instante (los de solo retorno no reparten). */
+function planVigenteDeEntregas(pasados, aMs) {
+  let vigente = null;
+  for (const plan of pasados) {
+    if (plan.soloRetorno) continue;
+    if (!vigente || aMs(plan.reloj) > aMs(vigente.reloj)
+      || (aMs(plan.reloj) === aMs(vigente.reloj) && (plan.indice ?? 0) >= (vigente.indice ?? 0))) {
+      vigente = plan;
+    }
+  }
+  return vigente;
 }
 
 /**

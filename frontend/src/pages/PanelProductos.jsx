@@ -2,8 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { numero, hora } from '../formato.js';
 import { enviosEn, agruparOriginales, identificadoresDeProductos, etiquetaPedido } from '../envios.js';
 
-const ESTADOS = { EN_RUTA: 'En ruta', PLANIFICADO: 'Planificado', NO_ASIGNADO: 'Por planificar', ENTREGADO: 'Entregado' };
-const ORDEN_ESTADO = { EN_RUTA: 0, PLANIFICADO: 1, NO_ASIGNADO: 2, ENTREGADO: 3 };
+const ESTADOS = { EN_RUTA: 'En ruta', PLANIFICADO: 'Planificado', NO_ASIGNADO: 'Por planificar', ENTREGADO: 'Entregado',
+  VENCIDO: 'Vencido' };
+const ORDEN_ESTADO = { VENCIDO: 0, EN_RUTA: 1, PLANIFICADO: 2, NO_ASIGNADO: 3, ENTREGADO: 4 };
 
 /**
  * Envíos y productos del instante visible, dentro del riel (no tapa el mapa). Cada envío muestra

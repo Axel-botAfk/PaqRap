@@ -73,24 +73,20 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     private static final int NO_ALCANZABLE = -1;
 
     /**
-     * Tope de orígenes distintos conservados por ventana; al superarlo se descarta la ventana.
+     * Tope de recorridos guardados, sumando todas las ventanas de bloqueo.
      *
-     * Cada recorrido guardado ocupa dos arreglos del tamaño de la ciudad, unos 29 KB, así que
-     * el tope acota la memoria del caché: con 128 orígenes por ventana y 16 ventanas queda en
-     * unos 59 MB. Los orígenes que de verdad se repiten son los tres almacenes, las posiciones
-     * de las unidades y los últimos clientes visitados.
-     */
-    private static final int MAXIMO_ORIGENES_EN_CACHE = 128;
-
-    /**
-     * Cuántas ventanas de bloqueo se conservan a la vez.
+     * Cada recorrido ocupa dos arreglos del tamaño de la ciudad, unos 29 KB: 2 048 son unos
+     * 60 MB. Al llenarse se descarta el que lleva más tiempo sin usarse, no una ventana entera.
+     * Antes había un tope de 128 orígenes por ventana que, al superarse, vaciaba la ventana: con
+     * la flota del caso (144 unidades) más los clientes en cola hay varios cientos de orígenes
+     * vivos, y la ventana se vaciaba una y otra vez. Con los cientos de cierres mensuales de los
+     * archivos reales eso llevaba un plan de menos de un segundo a más de veinte.
      *
-     * Guardar una sola no alcanza: al evaluar el programa de una unidad el reloj avanza horas y
-     * va cruzando ventanas, de modo que con un único juego de recorridos se descartaría y
-     * recalcularía en casi cada tramo. Con los archivos reales, que traen cientos de cierres al
-     * mes, eso multiplicaba por cuarenta el tiempo de planificación.
+     * Hace falta guardar varias ventanas a la vez: al evaluar el programa de una unidad el reloj
+     * avanza horas y va cruzando ventanas, y con un único juego de recorridos se recalcularía en
+     * casi cada tramo.
      */
-    private static final int VENTANAS_EN_CACHE = 16;
+    private static final int MAXIMO_RECORRIDOS_EN_CACHE = 2048;
 
     /**
      * Decide si por el nodo se puede seguir avanzando, sabiendo que la unidad llegaría a él en el
@@ -121,12 +117,39 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     /** Versión del mapa con la que se calcularon los recorridos guardados. */
     private int versionDelMapa;
 
-    /** Recorridos ya calculados, por ventana de bloqueo y origen; las ventanas viejas se sueltan. */
-    private final Map<Integer, Map<Ubicacion, Recorrido>> recorridosPorVentana =
-            new LinkedHashMap<>(VENTANAS_EN_CACHE * 2, 0.75f, true) {
+    /** Tope de tramos que cruzan un cambio de bloqueo cuya distancia exacta se recuerda. */
+    private static final int MAXIMO_TRAMOS_EN_CACHE = 100_000;
+
+    /**
+     * Un tramo que cruza el inicio o el fin de un cierre: origen, destino, hora de salida y
+     * quién lo recorre (velocidad y agenda de refrigerio, que deciden a qué hora pasa por cada
+     * esquina). El horario se compara por identidad: cada unidad conserva el suyo.
+     */
+    private record Tramo(int origen, int destino, LocalDateTime salida, double velocidadKmH,
+                         Turnos.Horario horario) {
+    }
+
+    /**
+     * Distancias exactas de los tramos que cruzan un cambio. Resolverlos exige revisar esquina
+     * por esquina a qué hora pasa la unidad, o una búsqueda entera sin caché; el planificador
+     * pregunta por el mismo tramo muchas veces (cada alternativa de inserción reevalúa el
+     * programa completo de la unidad), y con cientos de cierres al mes casi todos los tramos
+     * largos cruzan alguno.
+     */
+    private final Map<Tramo, Double> tramosExactos =
+            new LinkedHashMap<>(1024, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<Integer, Map<Ubicacion, Recorrido>> vieja) {
-                    return size() > VENTANAS_EN_CACHE;
+                protected boolean removeEldestEntry(Map.Entry<Tramo, Double> viejo) {
+                    return size() > MAXIMO_TRAMOS_EN_CACHE;
+                }
+            };
+
+    /** Recorridos ya calculados, por ventana de bloqueo y nodo de origen; se sueltan los menos usados. */
+    private final Map<Long, Recorrido> recorridos =
+            new LinkedHashMap<>(MAXIMO_RECORRIDOS_EN_CACHE * 2, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, Recorrido> viejo) {
+                    return size() > MAXIMO_RECORRIDOS_EN_CACHE;
                 }
             };
 
@@ -141,7 +164,8 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         versionDeLaCiudad = version;
         nodosPorFila = vigente.ancho() + 1;
         totalNodos = nodosPorFila * (vigente.alto() + 1);
-        recorridosPorVentana.clear();
+        recorridos.clear();
+        tramosExactos.clear();
     }
 
     public EnrutadorBloqueos(MapaBloqueos mapa) {
@@ -191,20 +215,30 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
             return Double.POSITIVE_INFINITY;
         }
 
-        boolean vigente = !cruzaUnCambio(instanteSalida, pasos, velocidadKmH, horario)
-                || siguenAbiertasAlPasar(recorrido, meta, instanteSalida, velocidadKmH, horario);
-        if (vigente) {
+        if (!cruzaUnCambio(instanteSalida, pasos, velocidadKmH, horario)) {
             return pasos * Ciudad.KM_POR_ARISTA;
         }
 
-        int exactos = recorrer(
-                indice(origen),
-                admisionPorHoraDePaso(instanteSalida, velocidadKmH, horario),
-                null
-        )[meta];
-        return exactos == NO_ALCANZABLE
-                ? Double.POSITIVE_INFINITY
-                : exactos * Ciudad.KM_POR_ARISTA;
+        Tramo tramo = new Tramo(indice(origen), meta, instanteSalida, velocidadKmH, horario);
+        Double conocido = tramosExactos.get(tramo);
+        if (conocido != null) {
+            return conocido;
+        }
+        double km;
+        if (siguenAbiertasAlPasar(recorrido, meta, instanteSalida, velocidadKmH, horario)) {
+            km = pasos * Ciudad.KM_POR_ARISTA;
+        } else {
+            int exactos = recorrer(
+                    indice(origen),
+                    admisionPorHoraDePaso(instanteSalida, velocidadKmH, horario),
+                    null
+            )[meta];
+            km = exactos == NO_ALCANZABLE
+                    ? Double.POSITIVE_INFINITY
+                    : exactos * Ciudad.KM_POR_ARISTA;
+        }
+        tramosExactos.put(tramo, km);
+        return km;
     }
 
     /**
@@ -301,17 +335,13 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         if (versionDelMapa != mapa.version()) {
             // Se agregó un bloqueo en vivo: las ventanas se renumeraron y los caminos guardados
             // pueden atravesar la calle recién cerrada.
-            recorridosPorVentana.clear();
+            recorridos.clear();
+            tramosExactos.clear();
             versionDelMapa = mapa.version();
         }
-        int ventana = mapa.ventanaDe(instante);
-        Map<Ubicacion, Recorrido> recorridosPorOrigen =
-                recorridosPorVentana.computeIfAbsent(ventana, clave -> new HashMap<>());
-        if (recorridosPorOrigen.size() >= MAXIMO_ORIGENES_EN_CACHE) {
-            recorridosPorOrigen.clear();
-        }
-
-        Recorrido conocido = recorridosPorOrigen.get(origen);
+        int origenIndice = indice(origen);
+        long clave = ((long) mapa.ventanaDe(instante) << 32) | (origenIndice & 0xffffffffL);
+        Recorrido conocido = recorridos.get(clave);
         if (conocido != null) {
             return conocido;
         }
@@ -319,10 +349,10 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         boolean[] cerrado = nodosCerrados(instante);
         int[] anterior = new int[totalNodos];
         Arrays.fill(anterior, NO_ALCANZABLE);
-        int[] distancia = recorrer(indice(origen), (nodo, paso) -> !cerrado[nodo], anterior);
+        int[] distancia = recorrer(origenIndice, (nodo, paso) -> !cerrado[nodo], anterior);
 
         Recorrido calculado = new Recorrido(distancia, anterior);
-        recorridosPorOrigen.put(origen, calculado);
+        recorridos.put(clave, calculado);
         return calculado;
     }
 

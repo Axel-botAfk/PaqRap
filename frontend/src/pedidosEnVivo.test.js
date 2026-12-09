@@ -73,3 +73,46 @@ test('no elimina una cantidad con ID original que el mismo plan todavía publica
     { reloj: hora(10), rutas: [ruta('r2', 'TA02', [fraccion])], noAsignados: [original] }];
   assert.equal(pedidosEnInstante(planes, aMs(hora(12)), aMs).length, 2);
 });
+
+test('un pedido que venció sin entregarse queda vencido, no congelado en ruta', () => {
+  const urgente = { ...p('u1'), fechaLimite: hora(30) };
+  const planes = [
+    { reloj: hora(0), rutas: [ruta('r1', 'TA01', [urgente])], trayectos: [{ vehiculoId: 'TA01', pasos: [
+      { hito: 'SALIDA', instante: hora(0), pedidoId: null }] }] },
+    // Vence a las 08:30 sin entregarse: el plan siguiente ya no lo publica.
+    { reloj: hora(40), rutas: [ruta('r2', 'TA02', [p('otro')])] }
+  ];
+  const estados = estadosDePedido(planes, aMs(hora(45)), aMs);
+  const visibles = pedidosEnInstante(planes, aMs(hora(45)), aMs, estados);
+  assert.equal(visibles.find(x => x.id === 'u1').situacion, 'VENCIDO');
+  const antes = pedidosEnInstante(planes, aMs(hora(20)), aMs, estadosDePedido(planes, aMs(hora(20)), aMs));
+  assert.equal(antes.find(x => x.id === 'u1').situacion, 'EN_RUTA');
+});
+
+test('«en ruta» se deduce del plan vigente: una reasignación posterior lo deja planificado', () => {
+  const planes = [
+    { reloj: hora(0), rutas: [ruta('r1', 'TA01', [p('p1')])], trayectos: [{ vehiculoId: 'TA01', pasos: [
+      { hito: 'SALIDA', instante: hora(0), pedidoId: null }] }] },
+    // Al replanificar, p1 pasa a una unidad que todavía no sale.
+    { reloj: hora(10), rutas: [ruta('r2', 'TA02', [p('p1')])], trayectos: [{ vehiculoId: 'TA02', pasos: [
+      { hito: 'SALIDA', instante: hora(30), pedidoId: null }] }] }
+  ];
+  const estados = estadosDePedido(planes, aMs(hora(15)), aMs);
+  assert.equal(estados.get('p1'), undefined);
+  assert.equal(pedidosEnInstante(planes, aMs(hora(15)), aMs, estados)[0].situacion, 'PLANIFICADO');
+});
+
+test('solo el primer viaje de una unidad que salió va a bordo; los siguientes siguen planificados', () => {
+  const planes = [{ reloj: hora(0),
+    rutas: [ruta('v1', 'TA01', [p('a')]), ruta('v2', 'TA01', [p('b')])],
+    trayectos: [{ vehiculoId: 'TA01', pasos: [
+      { hito: 'SALIDA', instante: hora(0), pedidoId: null },
+      { hito: 'CARGA', instante: hora(5), pedidoId: null },
+      { hito: 'ENTREGA', instante: hora(20), pedidoId: 'a' },
+      { hito: 'CARGA', instante: hora(40), pedidoId: null },
+      { hito: 'ENTREGA', instante: hora(55), pedidoId: 'b' }] }] }];
+  const estados = estadosDePedido(planes, aMs(hora(10)), aMs);
+  assert.equal(estados.get('a'), 'EN_RUTA');
+  assert.equal(estados.get('b'), undefined, 'el segundo viaje todavía no se cargó');
+  assert.equal(estadosDePedido(planes, aMs(hora(45)), aMs).get('b'), 'EN_RUTA');
+});

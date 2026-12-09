@@ -53,7 +53,7 @@ const ICONO_ALMACEN = { CENTRAL: { ancho: 18, alto: 20 }, INTERMEDIO: { ancho: 1
 const posicionDibujada = vehiculo => vehiculo.ubicacionVisual || vehiculo.ubicacion;
 const medidasDeIcono = tipo => TIPOS_CENITALES.has(tipo) ? ICONO_CENITAL : ICONO_CIRCULAR;
 const ESTADOS_PEDIDO = [['PLANIFICADO', 'Planificados'], ['EN_RUTA', 'En ruta'],
-  ['ENTREGADO', 'Entregados'], ['NO_ASIGNADO', 'Sin asignar']];
+  ['ENTREGADO', 'Entregados'], ['NO_ASIGNADO', 'Sin asignar'], ['VENCIDO', 'Vencidos']];
 
 const limitar = (valor, minimo, maximo) => Math.max(minimo, Math.min(maximo, valor));
 
@@ -368,7 +368,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const adicionales = vehiculoSeguido ? LISTA_VACIA : pedidosDelInstante.filter(p => !idsDelPlan.has(p.id)
     && p.situacion !== 'NO_ASIGNADO' && p.destino
     && enFlota(p.tipoVehiculo) && enEstado(p.situacion)
-    && (p.situacion !== 'ENTREGADO' || estadoPedido === 'ENTREGADO'));
+    && (p.situacion !== 'ENTREGADO' || estadoPedido === 'ENTREGADO')
+    && (p.situacion !== 'VENCIDO' || estadoPedido === 'VENCIDO'));
   const coincidentes = new Map();
   for (const pedido of [...puntos.map(p => p.parada), ...adicionales]) {
     const clave = `${pedido.destino.x},${pedido.destino.y}`;
@@ -1102,5 +1103,5 @@ const ETIQUETA_TIPO = {
 };
 
 const ETIQUETA_ESTADO = {
-  PLANIFICADO: 'planificado', EN_RUTA: 'en ruta', ENTREGADO: 'entregado', NO_ASIGNADO: 'sin asignar'
+  PLANIFICADO: 'planificado', EN_RUTA: 'en ruta', ENTREGADO: 'entregado', NO_ASIGNADO: 'sin asignar', VENCIDO: 'vencido'
 };

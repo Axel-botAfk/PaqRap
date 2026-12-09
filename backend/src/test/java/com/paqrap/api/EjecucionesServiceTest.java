@@ -350,7 +350,7 @@ class EjecucionesServiceTest {
         assertEquals("ESCALONADO", primera.modo());
         assertEquals(primera, servicio.refrigerios(a, inicio.toLocalDate()));
         assertEquals(primera, servicio.refrigerios(b, inicio.toLocalDate()));
-        assertTrue(primera.intervalos().size() <= 37 * 10);
+        assertTrue(primera.intervalos().size() <= com.paqrap.datos.DatosCaso.flota().size() * 10);
         assertTrue(primera.intervalos().stream().allMatch(p -> p.fin().equals(p.inicio().plusHours(1))));
         assertThrows(ApiException.class, () -> servicio.refrigerios(a, inicio.toLocalDate().minusDays(1)));
         assertThrows(ApiException.class, () -> servicio.refrigerios(UUID.randomUUID(), inicio.toLocalDate()));

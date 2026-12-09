@@ -404,6 +404,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .mapa-carga-vacio { fill: #8f9aac; }
 .mapa-carga-sin-datos, .mapa-carga-mixto { fill: #fff; stroke: #8f9aac; stroke-dasharray: 2 1; }
 .vehiculo-dibujo.mapa-carga-sin-datos, .vehiculo-dibujo.mapa-carga-mixto { stroke-dasharray: none; }
+/* Sin carga o sin datos el vehículo va en gris, igual que vacío. */
+.vehiculo-dibujo.mapa-carga-sin-datos, .ut-icono.mapa-carga-sin-datos { --luz: #8f9aac; }
 
 .mapa-cartel {
   position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 22;

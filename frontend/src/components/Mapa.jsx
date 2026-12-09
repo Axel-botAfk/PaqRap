@@ -858,9 +858,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
               nodo.setAttribute('transform', `rotate(${angulosMostrados.current.get(grupo[0].id) ?? 0})`);
             } else iconosVehiculos.current.delete(grupo[0].id);
           }}>
-            <svg className={`vehiculo-dibujo${ejecucion ? ` mapa-carga-${nivelCargaGrupo}` : ''}`} x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
+            <svg className={`vehiculo-dibujo mapa-carga-${ejecucion ? nivelCargaGrupo : 'sin-datos'}`} x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
               {!TIPOS_CENITALES.has(grupo[0].tipo) && <circle cx="16" cy="16" r="15" fill="white" stroke="#c8dce0" strokeWidth="1.5" />}
-              <DibujoVehiculo tipo={grupo[0].tipo} semaforo={!!ejecucion} />
+              <DibujoVehiculo tipo={grupo[0].tipo} semaforo />
             </svg>
           </g>
           {/* Avería por tipo (D10-D12): triángulo en el hombro izquierdo, para no confundirse con
@@ -936,10 +936,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           <span className="leyenda-almacen"><DibujoAlmacen tipo="INTERMEDIO" leyenda /> Intermedio</span>
           {NIVELES_OCUPACION.map(nivel => <span key={nivel} title="Ocupación del almacén intermedio">
             <i className="punto" style={{ background: COLORES_OCUPACION[nivel].relleno,
-              boxShadow: `inset 0 0 0 1.5px ${COLORES_OCUPACION[nivel].contorno}` }} /> {ETIQUETAS_OCUPACION[nivel]}</span>)}
+              boxShadow: `inset 0 0 0 1.5px ${COLORES_OCUPACION[nivel].contorno}` }} /> Almacén: {ETIQUETAS_OCUPACION[nivel].toLowerCase()}</span>)}
           <IconoLeyenda tipo="AUTO" texto="Auto" />
           <IconoLeyenda tipo="MOTO" texto="Moto" />
           <IconoLeyenda tipo="BICICLETA" texto="Bicicleta" />
+          {/* El color del vehículo es su carga: al revés que el almacén, lleno es verde. */}
+          {[['alta', 'Carga alta'], ['intermedia', 'Carga media'], ['baja', 'Carga baja'], ['vacio', 'Sin carga']]
+            .map(([nivel, texto]) => <IconoLeyenda key={nivel} tipo="AUTO" nivel={nivel} texto={texto}
+              titulo={ETIQUETAS_CARGA[nivel]} />)}
           <span><i className="punto punto-vehiculo" /> Ícono con número: varias unidades en el mismo nodo</span>
           <span><span className="leyenda-aparcadas">▪ 12</span> Unidades detenidas en un almacén</span>
         </div>
@@ -1020,8 +1024,9 @@ function PastillaAparcadas({ grupo, activa, nivel, averia }) {
   return <g transform="translate(17, 9)">
     {activa && <rect className="unidad-halo" x="-4" y="-13" width={ancho + 8} height="26" rx="13" />}
     <rect className={`aparcadas-fondo mapa-carga-${nivel}`} x="0" y="-9" width={ancho} height="18" rx="9" />
-    <svg x="3" y="-7" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <DibujoVehiculo tipo={tipo} />
+    <svg className={`vehiculo-dibujo mapa-carga-${nivel}`} x="3" y="-7" width="14" height="14" viewBox="0 0 32 32"
+      aria-hidden="true" focusable="false">
+      <DibujoVehiculo tipo={tipo} semaforo />
     </svg>
     <text className="aparcadas-cantidad" x={19} y="3.6">{texto}</text>
     {averia && <g className={`mapa-averia mapa-averia-${averia.tipo.toLowerCase()}`}

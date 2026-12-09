@@ -57,6 +57,12 @@ const ESTADOS_PEDIDO = [['PLANIFICADO', 'Planificados'], ['EN_RUTA', 'En ruta'],
 
 const limitar = (valor, minimo, maximo) => Math.max(minimo, Math.min(maximo, valor));
 
+/** Fecha arriba y hora debajo: el reloj queda angosto y la hora, que es lo que cambia, resalta. */
+function FechaYHora({ texto }) {
+  const [dia, horaDelDia] = String(texto).split(' ');
+  return <b className="reloj-fecha-hora">{dia}{horaDelDia && <strong>{horaDelDia}</strong>}</b>;
+}
+
 export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSeleccionada,
   rutasEnvioSeleccionadas = LISTA_VACIA, mapaDatos, agendaRefrigerios,
   inventario, instante, fotogramas, indiceFotograma, alCambiarFotograma, reproduciendo,
@@ -663,19 +669,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     resumen={`SIM ${ejecucion && instante ? fechaReloj(instante) : '—'}`}>
     <div className="mapa-relojes" role="group" aria-label="Relojes de la operación">
       <time className="reloj-compacto" dateTime={ahoraReal ? new Date(ahoraReal).toISOString() : undefined}>
-        <span>REAL</span><b>{ahoraReal ? fechaReloj(new Date(ahoraReal)) : '—'}</b>
+        <span>REAL</span><FechaYHora texto={ahoraReal ? fechaReloj(new Date(ahoraReal)) : '—'} />
+        <small title="Tiempo real transcurrido">lleva {ejecucion ? duracion(transcurridoMs) : '—'}</small>
       </time>
       <time className="reloj-compacto reloj-simulado" dateTime={ejecucion ? instante || undefined : undefined}>
-        <span>SIM</span><b>{ejecucion && instante ? fechaReloj(instante) : '—'}</b>
+        <span>SIM</span><FechaYHora texto={ejecucion && instante ? fechaReloj(instante) : '—'} />
+        <small title="Tiempo simulado transcurrido">lleva {ejecucion && instante
+          ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</small>
       </time>
-      <div className="reloj-compacto reloj-duracion">
-        <span>Tiempo simulado transcurrido</span>
-        <b>{ejecucion && instante ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</b>
-      </div>
-      <div className="reloj-compacto reloj-duracion">
-        <span>Tiempo real transcurrido</span>
-        <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
-      </div>
     </div>
   </PanelFlotante>;
 
@@ -860,9 +861,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
               nodo.setAttribute('transform', `rotate(${angulosMostrados.current.get(grupo[0].id) ?? 0})`);
             } else iconosVehiculos.current.delete(grupo[0].id);
           }}>
-            <svg className={`vehiculo-dibujo${ejecucion ? ` mapa-carga-${nivelCargaGrupo}` : ''}`} x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
+            <svg className={`vehiculo-dibujo mapa-carga-${ejecucion ? nivelCargaGrupo : 'sin-datos'}`} x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">
               {!TIPOS_CENITALES.has(grupo[0].tipo) && <circle cx="16" cy="16" r="15" fill="white" stroke="#c8dce0" strokeWidth="1.5" />}
-              <DibujoVehiculo tipo={grupo[0].tipo} semaforo={!!ejecucion} />
+              <DibujoVehiculo tipo={grupo[0].tipo} semaforo />
             </svg>
           </g>
           {/* Avería por tipo (D10-D12): triángulo en el hombro izquierdo, para no confundirse con
@@ -940,10 +941,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           <span className="leyenda-almacen"><DibujoAlmacen tipo="INTERMEDIO" leyenda /> Intermedio</span>
           {NIVELES_OCUPACION.map(nivel => <span key={nivel} title="Ocupación del almacén intermedio">
             <i className="punto" style={{ background: COLORES_OCUPACION[nivel].relleno,
-              boxShadow: `inset 0 0 0 1.5px ${COLORES_OCUPACION[nivel].contorno}` }} /> {ETIQUETAS_OCUPACION[nivel]}</span>)}
+              boxShadow: `inset 0 0 0 1.5px ${COLORES_OCUPACION[nivel].contorno}` }} /> Almacén: {ETIQUETAS_OCUPACION[nivel].toLowerCase()}</span>)}
           <IconoLeyenda tipo="AUTO" texto="Auto" />
           <IconoLeyenda tipo="MOTO" texto="Moto" />
           <IconoLeyenda tipo="BICICLETA" texto="Bicicleta" />
+          {/* El color del vehículo es su carga: al revés que el almacén, lleno es verde. */}
+          {[['alta', 'Carga alta'], ['intermedia', 'Carga media'], ['baja', 'Carga baja'], ['vacio', 'Sin carga']]
+            .map(([nivel, texto]) => <IconoLeyenda key={nivel} tipo="AUTO" nivel={nivel} texto={texto}
+              titulo={ETIQUETAS_CARGA[nivel]} />)}
           <span><i className="punto punto-vehiculo" /> Ícono con número: varias unidades en el mismo nodo</span>
           <span><span className="leyenda-aparcadas">▪ 12</span> Unidades detenidas en un almacén</span>
         </div>
@@ -1024,8 +1029,9 @@ function PastillaAparcadas({ grupo, activa, nivel, averia }) {
   return <g transform="translate(17, 9)">
     {activa && <rect className="unidad-halo" x="-4" y="-13" width={ancho + 8} height="26" rx="13" />}
     <rect className={`aparcadas-fondo mapa-carga-${nivel}`} x="0" y="-9" width={ancho} height="18" rx="9" />
-    <svg x="3" y="-7" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <DibujoVehiculo tipo={tipo} />
+    <svg className={`vehiculo-dibujo mapa-carga-${nivel}`} x="3" y="-7" width="14" height="14" viewBox="0 0 32 32"
+      aria-hidden="true" focusable="false">
+      <DibujoVehiculo tipo={tipo} semaforo />
     </svg>
     <text className="aparcadas-cantidad" x={19} y="3.6">{texto}</text>
     {averia && <g className={`mapa-averia mapa-averia-${averia.tipo.toLowerCase()}`}

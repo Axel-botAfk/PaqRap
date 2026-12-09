@@ -125,13 +125,16 @@
 .filtros-pie button:disabled { color: #94a3b8; cursor: default; }
 .panel-filtros button:focus-visible { outline: 2px solid var(--brand-red); outline-offset: 2px; }
 /* Relojes: flotante abajo a la izquierda, desplegado por omisión. */
-.ui-encuadrada.mapview .panel-relojes { left: 10px; bottom: 10px; width: 300px; }
+.ui-encuadrada.mapview .panel-relojes { left: 10px; bottom: 10px; width: 210px; }
 .ui-encuadrada.mapview .panel-relojes.panel-flotante-plegado { width: auto; }
 .mapa-lienzo:has(> .mapa-reproductor:not([hidden])) .panel-relojes:not(.panel-flotante-movido) { bottom: 96px; }
 .ui-encuadrada.mapview .panel-relojes .mapa-relojes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px; overflow: visible; min-height: 0; }
 .ui-encuadrada.mapview .panel-relojes .reloj-compacto { flex-direction: column; align-items: flex-start; gap: 2px;
   min-width: 0; padding: 5px 8px; white-space: normal; }
+.reloj-fecha-hora { display: grid; }
+.reloj-fecha-hora strong { font-size: 14px; font-weight: 800; line-height: 1.1; }
+.panel-relojes .reloj-compacto small { margin-top: 2px; font-size: 10px; font-weight: 600; color: #52627b; font-variant-numeric: tabular-nums; }
 /* KPI de la operación en la franja superior del mapa, donde antes estaban los relojes. */
 .mapa-kpis { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; min-height: 32px; }
 .mapa-kpis .top-estado { margin-left: 0; }

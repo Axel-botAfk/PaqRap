@@ -3,10 +3,9 @@ import Acordeon from '../components/Acordeon.jsx';
 import PanelUnidades from './PanelUnidades.jsx';
 import PanelAlmacenes from './PanelAlmacenes.jsx';
 import PanelRendimiento from './PanelRendimiento.jsx';
-import ProductosPopup from './ProductosPopup.jsx';
+import PanelProductos from './PanelProductos.jsx';
 import ControlesCorrida from '../components/ControlesCorrida.jsx';
 import PanelOperacion from './PanelOperacion.jsx';
-import IconoUI from '../components/IconoUI.jsx';
 import { controlesDeCorrida } from '../controlesCorrida.js';
 import { UMBRALES_POR_OMISION } from '../umbrales.js';
 import { fecha, numero, decimal, minutos, textoRitmo, ritmoConfigurado, colorDeRuta,
@@ -28,10 +27,9 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   almacenSeleccionado = null, alSeleccionarAlmacen = () => {}, trayectos = null,
   umbrales = UMBRALES_POR_OMISION, planes = [],
   estadosPedido = null, alVerReporte = () => {},
-  medicionInicio = null, indicadoresPedidos = [], pedidosDelInstante = [], alAbrirPedidos = () => {} }) {
+  medicionInicio = null, pedidosDelInstante = [] }) {
   const activa = controlesDeCorrida(ejecucion?.estado).activa;
   const [corridaSeleccionada, setCorridaElegida] = useState('');
-  const [productosAbiertos, setProductosAbiertos] = useState(false);
   // Con una sola corrida ofrecida ya viene elegida: basta pulsar «Abrir».
   const corridaElegida = cfg.corridasActivas?.some(c => c.id === corridaSeleccionada) ? corridaSeleccionada
     : cfg.corridasActivas?.length === 1 ? cfg.corridasActivas[0].id : '';
@@ -54,8 +52,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
 
   return <>
     {escenario === 'OPERACION_DIARIA'
-      ? <PanelOperacion ejecucion={ejecucion} ocupado={ocupado} aviso={aviso}
-        bloqueos={cfg.bloqueosOperacion} alCargarBloqueos={cfg.alCargarBloqueos}
+      ? <PanelOperacion ejecucion={ejecucion} ocupado={ocupado}
         alReiniciar={cfg.alReiniciarOperacion} />
       : <>
       <ControlesCorrida key={ejecucion?.id || 'sin-corrida'} ejecucion={ejecucion} ocupado={ocupado}
@@ -121,18 +118,15 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
       </Acordeon>
       </>}
 
-    <div className="productos-acceso">
-      <button type="button" className="btn btn-primary btn-block" aria-haspopup="dialog"
-        aria-expanded={productosAbiertos} onClick={() => setProductosAbiertos(true)}>
-        <IconoUI nombre="caja" size={17} />Lista de productos
-        <span>{ejecucion ? numero(pedidosDelInstante.length) : '—'}</span>
-      </button>
-    </div>
-    {productosAbiertos && <ProductosPopup indicadores={indicadoresPedidos} pedidos={pedidosDelInstante}
-      planes={planes} instante={ejecucion ? instante : null} alCerrar={() => setProductosAbiertos(false)}
-      alSeleccionarEnvio={alSeleccionarEnvio} alAbrirPedidos={alAbrirPedidos} />}
 
     {!soloConfiguracion && <>
+
+    <Acordeon titulo="Envíos y productos" abierto={false}
+      nota={pedidosDelInstante.length
+        ? numero(new Set(pedidosDelInstante.map(p => p.original || p.idOriginal || p.id)).size) : null}>
+      <PanelProductos pedidos={pedidosDelInstante} planes={planes} instante={instante}
+        seleccionEnvio={seleccionEnvio} alSeleccionarEnvio={alSeleccionarEnvio} />
+    </Acordeon>
 
     <Acordeon titulo="Rutas del instante" nota={numero(rutas.length)}>
       {calculandoRutas ? <p className="vacio" role="status">Calculando rutas…</p>

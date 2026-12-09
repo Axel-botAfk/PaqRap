@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { agruparRefrigerios, pausaDeUnidad } from '../refrigerio.js';
 import { aMs, aIso } from '../reloj.js';
-import { numero, decimal, tipoVehiculo, estadoVehiculo, fecha, hora } from '../formato.js';
+import { numero, decimal, tipoVehiculo, estadoVehiculo, hora } from '../formato.js';
 import { filasDeUnidades, ordenarUnidades, filtrarUnidades, ORDENES, RANGOS_KM } from '../unidades.js';
 import { etiquetasDeCarga } from '../carga.js';
 import { UMBRALES_POR_OMISION } from '../umbrales.js';
@@ -31,6 +31,7 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
   const [kmOrigen, setKmOrigen] = useState('');
   // Filtro permanente por rango de distancia (E11): sigue aplicado al buscar y al ordenar.
   const [rangoKm, setRangoKm] = useState('');
+  const [buscando, setBuscando] = useState(false);
   const filaRef = useRef(new Map());
 
   const todas = filasDeUnidades(vehiculos, rutas, trayectos, reloj, umbrales.carga);
@@ -53,14 +54,25 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
     return <p className="vacio">No hay unidades publicadas para este instante.</p>;
   }
 
+  // Una línea por unidad: el ícono dice el tipo y, con su color, el semáforo de carga; el borde
+  // izquierdo, el estado. El detalle (horarios, distancias, retorno, envíos) se abre al elegirla.
+  const busquedas = (hayBusqueda ? 1 : 0) + (rangoKm ? 1 : 0);
   return <>
     <div className="unidades-orden">
       <label htmlFor="u-orden">Ordenar por</label>
       <select id="u-orden" className="input" value={orden} onChange={e => setOrden(e.target.value)}>
         {ORDENES.map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
       </select>
+      <button type="button" className={`unidades-filtrar ${busquedas ? 'activo' : ''}`}
+        aria-expanded={buscando} aria-controls="u-busqueda" onClick={() => setBuscando(!buscando)}
+        title="Buscar por minutos o distancia" aria-label={busquedas ? 'Buscar (hay filtros activos)' : 'Buscar'}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z" /></svg>
+        {busquedas > 0 && <i>{busquedas}</i>}
+      </button>
     </div>
 
+    {buscando && <div id="u-busqueda">
     {/* Búsqueda por minutos (E06 y E07): el caso pide distinguir la llegada de la salida. */}
     <div className="unidades-busqueda">
       <div className="field"><label htmlFor="u-destino">Al destino ≤ (min)</label>
@@ -97,6 +109,7 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
           className={rangoKm === clave ? 'activo' : ''} onClick={() => setRangoKm(clave)}>{texto}</button>)}
       </div>
     </div>
+    </div>}
 
     {!filas.length && <p className="vacio">Ninguna unidad cumple la búsqueda{rangoKm ? ' y el filtro' : ''} en este instante.</p>}
 
@@ -104,56 +117,53 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
       const averia = fila.estado === 'AVERIADO' ? averias?.get(fila.id) : null;
       const comida = pausaDeUnidad(fila, aMs(reloj), horarios);
       const activa = seleccionada === fila.id;
+      const regresando = fila.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(fila.estado);
+      const destino = comida ? 'En refrigerio'
+        : regresando ? `↩ ${fila.retornoId || fila.origenId || 'almacén'}`
+        : fila.destino ? `→ (${fila.destino.x}, ${fila.destino.y})` : estadoVehiculo(fila.estado);
+      const minutos = regresando && fila.minutosAlOrigen !== null ? Math.ceil(fila.minutosAlOrigen)
+        : fila.minutosAlDestino;
       return <div key={fila.id} className={`ut ${activa ? 'ut-activa' : ''}`}
+        data-estado={comida ? 'refrigerio' : fila.estado?.toLowerCase()}
         ref={nodo => { nodo ? filaRef.current.set(fila.id, nodo) : filaRef.current.delete(fila.id); }}>
         <button type="button" className="ut-cabecera" aria-pressed={activa}
+          title={`${tipoVehiculo(fila.tipo)} · ${comida ? 'En refrigerio hasta ' + hora(aIso(comida.hasta)) : estadoVehiculo(fila.estado)} · ${ETIQUETAS_CARGA[fila.nivel]}`}
           onClick={() => alSeleccionar(activa ? null : fila.id)}>
-          <span className="l1">
+          <span className="ut-linea">
+            <svg className={`ut-icono mapa-carga-${fila.nivel}`} viewBox="0 0 32 32" role="img"
+              aria-label={`${tipoVehiculo(fila.tipo)}, ${ETIQUETAS_CARGA[fila.nivel]}`} focusable="false">
+              <DibujoVehiculo tipo={fila.tipo} semaforo /></svg>
             <b>{fila.id}</b>
-            <span className="sub ut-tipo"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-              <DibujoVehiculo tipo={fila.tipo} /></svg>{tipoVehiculo(fila.tipo)}</span>
-            <span className="num"><i className={`unidad-luz mapa-carga-${fila.nivel}`} title={ETIQUETAS_CARGA[fila.nivel]} />
-              {fila.porcentaje === null ? 'Sin dato'
-              : `${numero(fila.cargaAbordo)} / ${numero(fila.capacidad)} · ${fila.porcentaje} %`}</span>
+            <span className="ut-pct">{fila.porcentaje === null ? '—' : `${fila.porcentaje} %`}</span>
+            {comida && <span className="ut-comida" aria-hidden="true"
+              title={`En refrigerio hasta ${hora(aIso(comida.hasta))}`}>🍔</span>}
+            <span className="ut-destino">{destino}</span>
+            {averia && <span className={`ut-averia mapa-averia-${averia.tipo.toLowerCase()}`}
+              title={ETIQUETAS_AVERIA[averia.tipo]}>T{averia.tipo.slice(-1)}</span>}
+            <span className="ut-eta">{!comida && Number.isFinite(minutos) ? `${numero(minutos)} min` : ''}</span>
           </span>
-          <span className="l2">
-            <span className="sub ut-estado-ubicacion"><span className={`ut-disponibilidad estado-${comida ? 'refrigerio' : fila.estado?.toLowerCase()}`}>
-              {comida ? `🍔 En refrigerio hasta ${hora(aIso(comida.hasta))}`
-                : fila.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(fila.estado)
-                ? 'Retornando al almacén' : estadoVehiculo(fila.estado)}</span>{fila.ubicacion && <span className="ut-ubicacion">
-              <IconoUI nombre="ubicacion" size={13} />({fila.ubicacion.x}, {fila.ubicacion.y})</span>}</span>
-            <span className="sub ut-pedidos-resumen"><IconoUI nombre="pedidos" size={13} />{fila.pedidos.length
-              ? `${numero(fila.pedidos.length)} pedido(s) · ${numero(fila.productos)} producto(s)`
-              : 'Sin pedidos asignados'}</span>
-          </span>
-          {(fila.salida || fila.llegada) && <span className="l2 ut-horarios">
-            <span className="sub">Salida {hora(fila.salida)}{Number.isFinite(fila.minutosDesdeSalida)
-              ? ` · hace ${numero(fila.minutosDesdeSalida)} min` : ''}</span>
-            <span className="sub">Llegada {hora(fila.llegada)}{Number.isFinite(fila.minutosAlDestino)
-              ? ` · en ${numero(fila.minutosAlDestino)} min` : ''}</span>
-          </span>}
-          {fila.origenId && <span className="sub ut-retorno">{fila.retornando ? 'Retornando a' : 'Retorno estimado a'} {fila.retornoId || fila.origenId}: {fila.minutosAlOrigen === null
-            ? 'sin estimación factible' : `${numero(Math.ceil(fila.minutosAlOrigen))} min restantes`}</span>}
-          {(fila.kmAlDestino !== null || fila.kmRecorridos !== null) && <span className="sub ut-km">
-            <IconoUI nombre="distancia" size={13} />
-            {fila.kmAlDestino !== null ? `${decimal(fila.kmAlDestino, ' km')} al destino` : 'Sin destino inmediato'}
-            {fila.kmAlOrigen !== null ? ` · ${decimal(fila.kmAlOrigen, ' km')} al origen` : ''}
-            {fila.kmRecorridos !== null ? ` · ${decimal(fila.kmRecorridos, ' km')} recorridos` : ''}</span>}
-          {averia && <span className={`ut-averia mapa-averia-${averia.tipo.toLowerCase()}`}>
-            {ETIQUETAS_AVERIA[averia.tipo]}
-          </span>}
         </button>
-        {fila.pedidos.length > 0 && <>
-          <button type="button" className="ut-envios" aria-expanded={abierta === fila.id}
-            onClick={() => setAbierta(abierta === fila.id ? null : fila.id)}>
-            {abierta === fila.id ? 'Ocultar envíos' : 'Ver envíos'} · {fila.ruta}
-          </button>
-          {abierta === fila.id && <ul className="ut-lista-envios">
-            {fila.pedidos.map(pedido => <li key={pedido.id}>
-              <span>{pedido.id} · {pedido.ruta}</span><b>{numero(pedido.cantidad)} × producto P</b>
-            </li>)}
-          </ul>}
-        </>}
+        {activa && <div className="ut-detalle">
+          {comida && <span className="ut-refrigerio-detalle">🍔 En refrigerio hasta {hora(aIso(comida.hasta))}</span>}
+          {(fila.salida || fila.llegada) && <span>Salida {hora(fila.salida)} · llegada {hora(fila.llegada)}</span>}
+          {(fila.kmAlDestino !== null || fila.kmRecorridos !== null) && <span>
+            {fila.kmAlDestino !== null ? `${decimal(fila.kmAlDestino, ' km')} al destino` : 'Sin destino inmediato'}
+            {fila.kmRecorridos !== null ? ` · ${decimal(fila.kmRecorridos, ' km')} recorridos` : ''}</span>}
+          {fila.origenId && <span>Retorno a {fila.retornoId || fila.origenId}: {fila.minutosAlOrigen === null
+            ? 'sin estimación' : `${numero(Math.ceil(fila.minutosAlOrigen))} min`}
+            {fila.kmAlOrigen !== null ? ` · ${decimal(fila.kmAlOrigen, ' km')}` : ''}</span>}
+          {fila.pedidos.length > 0 && <>
+            <button type="button" className="ut-envios" aria-expanded={abierta === fila.id}
+              onClick={() => setAbierta(abierta === fila.id ? null : fila.id)}>
+              {abierta === fila.id ? 'Ocultar envíos' : 'Ver envíos'} · {numero(fila.pedidos.length)} · {numero(fila.productos)} u.
+            </button>
+            {abierta === fila.id && <ul className="ut-lista-envios">
+              {fila.pedidos.map(pedido => <li key={pedido.id}>
+                <span>{pedido.id} · {pedido.ruta}</span><b>{numero(pedido.cantidad)} u.</b>
+              </li>)}
+            </ul>}
+          </>}
+        </div>}
       </div>;
     })}</div>
   </>;

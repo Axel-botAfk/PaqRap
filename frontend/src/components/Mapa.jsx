@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import { xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
   prepararTrayectos, posicionEnTrayecto, posicionContinuaEnTrayecto, cargaEnTrayecto, trazosConRecorrido,
   segmentosEnInstante, retornosEnInstante, rutaFinalizadaEn, orientacionEnTrayecto, orientacionEnFotogramas,
-  giroMasCorto, actividadDeUnidad } from '../mapa.js';
+  giroMasCorto, actividadDeUnidad, proximaParadaDeUnidad, tramosHastaParada } from '../mapa.js';
 import { aMs, aIso } from '../reloj.js';
 import { agruparRefrigerios, pausaDeUnidad } from '../refrigerio.js';
 import { bloqueosEn } from '../bloqueos.js';
 import { ocupacionDeAlmacen, COLORES_OCUPACION, ETIQUETAS_OCUPACION, NIVELES_OCUPACION } from '../ocupacion.js';
 import { esFinal } from '../services/api.js';
-import { fecha, fechaReloj, numero, duracion, colorDeRuta, textoRitmo, estadoVehiculo } from '../formato.js';
+import { fecha, fechaReloj, hora, numero, duracion, colorDeRuta, textoRitmo, estadoVehiculo } from '../formato.js';
 import DibujoVehiculo, { IconoLeyenda } from './DibujoVehiculo.jsx';
 import FondoUrbano from './FondoUrbano.jsx';
 import FiltrosMapa from './FiltrosMapa.jsx';
@@ -70,7 +70,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   unidadSeleccionada = null, alSeleccionarUnidad = null,
   almacenSeleccionado = null, alSeleccionarAlmacen = null,
   umbrales = UMBRALES_POR_OMISION, mostrarIndicadores = true,
-  ranuraControles = null }) {
+  ranuraControles = null, indicadores = null, alDejarDeSeguir = null }) {
   // Los cortes del semáforo salen de la configuración del sistema (B06).
   const estadoDeCarga = vehiculo => nivelDeCarga(vehiculo, umbrales.carga);
   const estadoDeGrupo = grupo => nivelDeGrupo(grupo, umbrales.carga);
@@ -94,8 +94,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   }, [anchoMapa, altoMapa, VISTA_INICIAL]);
   const [tamanoLienzo, setTamanoLienzo] = useState({ ancho: 0, alto: 0 });
   const [arrastrando, setArrastrando] = useState(false);
-  const [filtros, setFiltros] = useState(false);
-  const botonFiltros = useRef(null);
   const [flota, setFlota] = useState('');
   const [estadoPedido, setEstadoPedido] = useState('');
   const [nivelCarga, setNivelCarga] = useState('');
@@ -149,8 +147,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     medir();
     return () => { observador?.disconnect(); window.removeEventListener('resize', medir); };
   }, []);
-
-  const alternarFiltros = () => setFiltros(v => !v);
 
   const marco = encuadre(vista);
   // Conversión de unidades de la retícula a píxeles para los trazos del mapa encuadrado.
@@ -335,7 +331,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     || estadoDeStockCon(stockDe(almacen), almacen.stockInicial) === nivelStock;
 
   const vehiculos = vehiculosTodos.filter(v => enFlota(v.tipo) && enNivelCarga(v));
-  const trazos = trazosTodos.filter(({ ruta }) => rutasDelEnvio.has(ruta.id)
+  // Seguimiento: con una unidad o ruta elegida solo se dibuja el camino a su próxima parada, y la
+  // siguiente aparece cuando llega. Resaltar un envío tiene prioridad.
+  const vehiculoSeguido = rutasDelEnvio.size ? null
+    : unidadSeleccionada || rutas.find(r => r.id === rutaSeleccionada)?.vehiculoId || null;
+  const seguimiento = vehiculoSeguido ? proximaParadaDeUnidad(rutas, vehiculoSeguido, estadoDe) : null;
+  const trazos = vehiculoSeguido ? trazosTodos.filter(({ ruta }) => ruta.id === seguimiento?.ruta.id)
+    .map(trazo => ({ ...trazo, detalles: tramosHastaParada(trazo.detalles, seguimiento.parada.destino, instanteMs) }))
+    : trazosTodos.filter(({ ruta }) => rutasDelEnvio.has(ruta.id)
     || (estadoPedido !== 'NO_ASIGNADO' && enFlota(ruta.tipoVehiculo)
       && enNivelCargaDeRuta(ruta)));
   const segmentosDibujados = trazos.flatMap(({ ruta, detalles }) => {
@@ -344,7 +347,10 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       .map((segmento, parte) => ({ ...segmento, ruta, terminada,
         clave: `${ruta.id}-${indice}-${parte}` })));
   }).sort((a, b) => Number(b.recorrido) - Number(a.recorrido));
-  const puntos = rutas.filter(ruta => enFlota(ruta.tipoVehiculo) && enNivelCargaDeRuta(ruta))
+  const puntos = vehiculoSeguido ? (seguimiento ? [{ ruta: seguimiento.ruta, parada: seguimiento.parada,
+    estado: estadoDe(seguimiento.parada), orden: seguimiento.orden,
+    ultima: seguimiento.orden === seguimiento.ruta.paradas.length }] : [])
+    : rutas.filter(ruta => enFlota(ruta.tipoVehiculo) && enNivelCargaDeRuta(ruta))
     .flatMap(ruta => ruta.paradas.map((parada, indice) => ({
       ruta, parada, estado: estadoDe(parada), orden: indice + 1,
       ultima: indice === ruta.paradas.length - 1
@@ -353,7 +359,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const idsDelPlan = new Set(rutas.flatMap(r => r.paradas.map(p => p.id)));
   // Los cortes pueden omitir pedidos todavía activos de planes anteriores. Conservar
   // sus destinos, sin reconstruir ni afirmar que su ruta anterior continúa vigente.
-  const adicionales = pedidosDelInstante.filter(p => !idsDelPlan.has(p.id)
+  const adicionales = vehiculoSeguido ? LISTA_VACIA : pedidosDelInstante.filter(p => !idsDelPlan.has(p.id)
     && p.situacion !== 'NO_ASIGNADO' && p.destino
     && enFlota(p.tipoVehiculo) && enEstado(p.situacion)
     && (p.situacion !== 'ENTREGADO' || estadoPedido === 'ENTREGADO'));
@@ -447,7 +453,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   // no montar el ícono, el semáforo y el contador encima de la casa.
   const nodosAlmacen = new Set(almacenes.map(a => `${a.ubicacion.x},${a.ubicacion.y}`));
   const enAlmacen = lugar => nodosAlmacen.has(`${lugar.x},${lugar.y}`);
-  const salidas = [...new Map(rutas.filter(ruta => ruta.origen && enFlota(ruta.tipoVehiculo))
+  const salidas = [...new Map(rutas.filter(ruta => ruta.origen && enFlota(ruta.tipoVehiculo) && !vehiculoSeguido)
     .map(ruta => [`${ruta.origen.x},${ruta.origen.y}`, ruta.origen])).values()];
   const vacio = rutas.length === 0 && vehiculosTodos.length === 0 && noAsignados.length === 0 && !mapaDatos;
 
@@ -651,37 +657,10 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       </select></label>
   </div>;
 
-  // Controles del mapa: viven en la cabecera para que el lienzo quede libre.
-  const controles = <div className="barra-mapa" role="toolbar" aria-label="Controles del mapa">
-    <div className="barra-mapa-zoom">
-      <button type="button" onClick={() => acercar(1 / 1.5)} disabled={vista.z <= ZOOM_MIN} title="Alejar" aria-label="Alejar">−</button>
-      <button type="button" onClick={() => acercar(1.5)} disabled={vista.z >= ZOOM_MAX} title="Acercar" aria-label="Acercar">+</button>
-    </div>
-    <button type="button" className="barra-mapa-boton" onClick={() => animarVista(VISTA_INICIAL)} title="Ver toda la ciudad" aria-label="Ver toda la ciudad">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M4 9V4h5M4 4l5 5M15 4h5v5M20 4l-5 5M4 15v5h5M4 20l5-5M15 20h5v-5M20 20l-5-5" />
-      </svg>
-      <span>Todo</span>
-    </button>
-    <button type="button" ref={botonFiltros} className={`barra-mapa-boton ${filtros || hayFiltro ? 'activo' : ''}`}
-      aria-expanded={filtros} onClick={alternarFiltros} title="Filtrar el mapa"
-      aria-label={hayFiltro ? 'Filtrar (hay filtros activos)' : 'Filtrar'}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z" />
-      </svg>
-      <span>Filtrar{hayFiltro ? ' ·' : ''}</span>
-    </button>
-    {mostrarIndicadores && <button type="button" className={`barra-mapa-boton ${reproductorAbierto ? 'activo' : ''}`}
-      aria-expanded={reproductorAbierto} aria-controls={reproductorId} title="Mostrar u ocultar la reproducción" aria-label="Reproducción"
-      onClick={() => setReproductorAbierto(abierto => !abierto)}>
-      <IconoUI nombre={reproductorAbierto ? 'pausa' : 'reproducir'} size={14} />
-      <span>Reproducción</span>
-    </button>}
-  </div>;
-
-  return <div className="mapa-lienzo">
+  // Relojes: flotante sobre el mapa, desplegado por omisión.
+  const relojes = <PanelFlotante id="relojes" className="panel-relojes" titulo="Relojes"
+    icono={<IconoUI nombre="reloj" size={15} />}
+    resumen={`SIM ${ejecucion && instante ? fechaReloj(instante) : '—'}`}>
     <div className="mapa-relojes" role="group" aria-label="Relojes de la operación">
       <time className="reloj-compacto" dateTime={ahoraReal ? new Date(ahoraReal).toISOString() : undefined}>
         <span>REAL</span><b>{ahoraReal ? fechaReloj(new Date(ahoraReal)) : '—'}</b>
@@ -697,13 +676,38 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <span>Tiempo real transcurrido</span>
         <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
       </div>
-      <span className="mapa-dimensiones">{anchoMapa} × {altoMapa} km · retícula de 1 km</span>
       {ejecucion && agendaRefrigerios && <span className={`refrigerio-indicador ${unidadesComiendo.length ? 'refrigerio-activo' : ''}`}
         role="status" title="Cantidad de unidades en refrigerio en el instante mostrado. Es una pausa programada, no una avería.">
         <span aria-hidden="true">🍔</span>
         {`En refrigerio: ${unidadesComiendo.length} ${unidadesComiendo.length === 1 ? 'unidad' : 'unidades'}`}
       </span>}
     </div>
+  </PanelFlotante>;
+
+  // Controles del mapa: viven en la cabecera para que el lienzo quede libre.
+  const controles = <div className="barra-mapa" role="toolbar" aria-label="Controles del mapa">
+    <div className="barra-mapa-zoom">
+      <button type="button" onClick={() => acercar(1 / 1.5)} disabled={vista.z <= ZOOM_MIN} title="Alejar" aria-label="Alejar">−</button>
+      <button type="button" onClick={() => acercar(1.5)} disabled={vista.z >= ZOOM_MAX} title="Acercar" aria-label="Acercar">+</button>
+    </div>
+    <button type="button" className="barra-mapa-boton" onClick={() => animarVista(VISTA_INICIAL)} title="Ver toda la ciudad" aria-label="Ver toda la ciudad">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M4 9V4h5M4 4l5 5M15 4h5v5M20 4l-5 5M4 15v5h5M4 20l5-5M15 20h5v-5M20 20l-5-5" />
+      </svg>
+      <span>Todo</span>
+    </button>
+    {mostrarIndicadores && !modoOperacion && <button type="button" className={`barra-mapa-boton ${reproductorAbierto ? 'activo' : ''}`}
+      aria-expanded={reproductorAbierto} aria-controls={reproductorId} title="Mostrar u ocultar la reproducción" aria-label="Reproducción"
+      onClick={() => setReproductorAbierto(abierto => !abierto)}>
+      <IconoUI nombre={reproductorAbierto ? 'pausa' : 'reproducir'} size={14} />
+      <span>Reproducción</span>
+    </button>}
+  </div>;
+
+  return <div className="mapa-lienzo">
+    {/* Indicadores del instante en la franja superior; los relojes flotan sobre el mapa. */}
+    <div className="mapa-kpis" role="group" aria-label="Indicadores de la operación">{indicadores}</div>
     <div className="mapa-ventana" ref={lienzoRef}>
     <svg ref={svgRef} className={`mapa ${arrastrando ? 'mapa-arrastrando' : ''}`}
       viewBox={`${marco.x} ${marco.y} ${marco.ancho} ${marco.alto}`}
@@ -719,7 +723,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           stroke={BLOQUEO.contorno} strokeWidth=".65" fillOpacity={BLOQUEO.opacidad}><title>{`Bloqueo activo hasta ${fecha(bloqueo.fin)}`}</title></rect>))}
       {segmentosDibujados.map(({ ruta, camino, recorrido, terminada, clave, desfase }) => {
         const coordenadas = camino.map(p => `${x(p.x)},${y(p.y)}`).join(' ');
-        const resaltada = ruta.id === rutaSeleccionada || ruta.id === rutaEnFoco;
+        const resaltada = ruta.id === rutaSeleccionada || ruta.id === rutaEnFoco || ruta.vehiculoId === vehiculoSeguido;
         const seleccionadaPorEnvio = rutasDelEnvio.has(ruta.id);
         return <g key={clave} style={{ '--ruta-color': colorDeRuta(ruta) }}
           className={`trazo-ruta ${terminada ? 'trazo-final' : ''} ${resaltada ? 'trazo-resaltado' : ''} ${seleccionadaPorEnvio ? 'trazo-envio-resaltado' : rutasDelEnvio.size ? 'trazo-envio-atenuado' : ''}`}>
@@ -734,7 +738,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           </polyline>
         </g>;
       })}
-      {retornos.filter(r => !estadoPedido && vehiculos.some(v => v.id === r.vehiculoId)).map(retorno =>
+      {retornos.filter(r => !estadoPedido && vehiculos.some(v => v.id === r.vehiculoId)
+        && (!vehiculoSeguido || r.vehiculoId === vehiculoSeguido)).map(retorno =>
         <g key={`retorno-${retorno.vehiculoId}-${retorno.origenMs}`} className="trazo-ruta trazo-retorno"
           style={{ '--ruta-color': colorDeRuta({ vehiculoId: retorno.vehiculoId }) }}>
           {segmentosEnInstante(retorno, instanteMs).map((segmento, n) => <polyline key={n}
@@ -890,8 +895,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
 
     {ranuraControles ? createPortal(controles, ranuraControles) : controles}
 
-    {filtros && <FiltrosMapa botonRef={botonFiltros} alCerrar={() => setFiltros(false)}
-      hayFiltro={hayFiltro} alLimpiar={() => { setFlota(''); setEstadoPedido(''); setNivelCarga(''); setNivelStock(''); }}
+    {relojes}
+    {vehiculoSeguido && <div className="seguimiento-mapa" role="status">
+      <b>{vehiculoSeguido}</b>
+      <span>{seguimiento ? `Parada ${seguimiento.orden}/${seguimiento.ruta.paradas.length} · → (${seguimiento.parada.destino.x}, ${seguimiento.parada.destino.y})${seguimiento.ruta.llegadasPrevistas?.[seguimiento.parada.id] ? ` · llega ${hora(seguimiento.ruta.llegadasPrevistas[seguimiento.parada.id])}` : ''}`
+        : 'Sin paradas pendientes'}</span>
+      {alDejarDeSeguir && <button type="button" aria-label="Dejar de seguir" onClick={alDejarDeSeguir}>×</button>}
+    </div>}
+    <FiltrosMapa hayFiltro={hayFiltro} alLimpiar={() => { setFlota(''); setEstadoPedido(''); setNivelCarga(''); setNivelStock(''); }}
       resumen={`${numero(vehiculos.length)} unidades · ${numero(almacenesVisibles.length)} almacenes · ${numero(puntos.length + adicionales.length + sinAsignar.length)} destinos`}
       grupos={[
         { etiqueta: 'Flota', valor: flota, alCambiar: setFlota,
@@ -904,7 +915,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         { etiqueta: 'Stock', valor: nivelStock, alCambiar: setNivelStock,
           opciones: [{ valor: '', texto: 'Todos' }, ...NIVELES_STOCK.map(([valor, texto]) =>
             ({ valor, texto, ayuda: ETIQUETAS_STOCK[valor], clase: `mapa-stock-${valor}` }))] }
-      ]} />}
+      ]} />
 
     {mostrarIndicadores && <>
       {/* Plegada por omisión: con 25 o 30 rutas simultáneas la leyenda tapa una franja del mapa. */}
@@ -994,7 +1005,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     {vacio && <div className="mapa-cartel"><b>Sin operación cargada</b>
       <span>Elige un periodo en el panel de la derecha e inicia una corrida para ver el mapa.</span></div>}
     </div>
-    {reproductor}
+    {!modoOperacion && reproductor}
   </div>;
 }
 

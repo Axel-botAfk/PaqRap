@@ -416,3 +416,30 @@ export function estadosDePedido(planes, instanteMs, aMs) {
   }
   return estados;
 }
+
+/**
+ * Seguimiento de una unidad: la ruta vigente y su próxima parada pendiente. Con varias rutas
+ * (viajes) se toma la primera que aún tiene entregas; `estadoDe` dice si una parada ya se entregó.
+ */
+export function proximaParadaDeUnidad(rutas, vehiculoId, estadoDe) {
+  for (const ruta of (rutas || []).filter(r => r.vehiculoId === vehiculoId)) {
+    const indice = (ruta.paradas || []).findIndex(parada => estadoDe(parada) !== 'ENTREGADO');
+    if (indice >= 0) return { ruta, parada: ruta.paradas[indice], orden: indice + 1 };
+  }
+  return null;
+}
+
+/**
+ * Tramos que llevan a la próxima parada: se descarta lo ya recorrido y lo que viene después de
+ * llegar, para que al seguir una unidad el mapa muestre solo su destino inmediato.
+ */
+export function tramosHastaParada(detalles, destino, instanteMs) {
+  if (!destino) return [];
+  const vigentes = (detalles || []).filter(d => !Number.isFinite(instanteMs)
+    || !Number.isFinite(d.destinoMs) || d.destinoMs > instanteMs);
+  const fin = vigentes.findIndex(d => {
+    const ultimo = d.camino?.at(-1);
+    return ultimo && ultimo.x === destino.x && ultimo.y === destino.y;
+  });
+  return fin < 0 ? vigentes : vigentes.slice(0, fin + 1);
+}

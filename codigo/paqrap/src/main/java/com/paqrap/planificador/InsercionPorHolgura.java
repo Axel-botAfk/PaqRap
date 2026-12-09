@@ -208,7 +208,16 @@ public class InsercionPorHolgura implements Planificador {
                     break;
                 }
 
-                Opcion destino = alternativas.remove(elegido).mejor();
+                Opcion destino = alternativas.get(elegido).mejor();
+                if (!cabeEnInventario(destino.unidad().getId(), destino.cargas())) {
+                    // La opción se calculó antes de que otra unidad retirara stock del mismo
+                    // almacén. Solo se recalculan los pedidos de la unidad tocada, así que el
+                    // inventario puede haber cambiado por debajo; aplicarla igual reventaba el
+                    // plan con "stock insuficiente". Se recalcula con el stock de ahora.
+                    alternativas.put(elegido, evaluarAlternativas(elegido));
+                    continue;
+                }
+                alternativas.remove(elegido);
                 aplicar(destino);
 
                 String unidadTocada = destino.unidad().getId();

@@ -159,6 +159,8 @@ public final class Simulador {
     private final List<Pedido> pedidosRegistradosEnVivo = new ArrayList<>();
     private final List<com.paqrap.modelo.Bloqueo> bloqueosRegistradosEnVivo = new ArrayList<>();
     private final Set<String> pedidosEnVivoConocidos = new HashSet<>();
+    /** Pedidos (por id original) que ya motivaron un intento de desvío. */
+    private final Set<String> desvioIntentadoPor = new HashSet<>();
     private LocalDateTime recepcionDesde;
     private LocalDateTime recepcionHasta;
     private boolean admiteRecepcionAtrasada;
@@ -436,7 +438,7 @@ public final class Simulador {
                 // es la próxima llegada de verdad, que es el evento que dispara el corte siguiente.
                 while (!porLlegar.isEmpty() && !porLlegar.get(0).getFechaRegistro().isAfter(reloj)) {
                     Pedido llegado = porLlegar.remove(0);
-                    pendientes.add(llegado);
+                    pendientes.addAll(aLaMedidaDeLaFlota(llegado, unidades));
                     recibidos++;
                     productosRecibidos += llegado.getCantidad();
                     cantidadPorPedidoOriginal.merge(
@@ -464,7 +466,7 @@ public final class Simulador {
                             && !porLlegar.get(0).getFechaRegistro().isAfter(corte)
                             && !porLlegar.get(0).getFechaRegistro().isAfter(fin)) {
                         Pedido delBloque = porLlegar.remove(0);
-                        pendientes.add(delBloque);
+                        pendientes.addAll(aLaMedidaDeLaFlota(delBloque, unidades));
                         recibidos++;
                         productosRecibidos += delBloque.getCantidad();
                         cantidadPorPedidoOriginal.merge(
@@ -884,11 +886,19 @@ public final class Simulador {
      * Reserva solo la entrega que quedó a medio recorrer. Evita que una reoptimización quite
      * todo el trabajo a una unidad cargada o cambie su destino en cada corte. Una avería,
      * mantenimiento, vencimiento o camino infactible libera la reserva para su reasignación.
+     *
+     * <h2>Lo urgente puede desviar a una unidad en camino</h2>
+     *
+     * La reserva no puede ser absoluta. Si llega un grupo de pedidos de cuatro horas cuando toda
+     * la flota va cargada hacia clientes de treinta y seis, reservar cada entrega en curso deja
+     * al planificador sin una sola unidad que mandar, y los urgentes vencen mientras los holgados
+     * se entregan con un día de margen. Por eso, si el plan deja afuera algo urgente y hay
+     * unidades reservadas para pedidos que vencen después, se vuelve a planificar sin esas
+     * reservas. El plan nuevo solo se adopta si atiende más, ponderado por urgencia: el desvío
+     * tiene que salvar entregas, no solo mover unidades.
      */
     private Solucion planificarConContinuidad(EstadoOperacion estado, Map<String, Ruta> enCurso) {
         List<Ruta> continuaciones = new ArrayList<>();
-        Set<String> unidadesReservadas = new HashSet<>();
-        Set<String> pedidosReservados = new HashSet<>();
         for (Map.Entry<String, Ruta> entrada : List.copyOf(enCurso.entrySet())) {
             Vehiculo unidad = estado.getVehiculos().stream()
                     .filter(v -> v.getId().equals(entrada.getKey())).findFirst().orElse(null);
@@ -906,8 +916,34 @@ public final class Simulador {
                 continue;
             }
             continuaciones.add(ruta);
-            unidadesReservadas.add(unidad.getId());
-            pedidosReservados.add(pedido.getId());
+        }
+        Solucion plan = planificarReservando(estado, continuaciones);
+
+        List<Ruta> desviables = desviablesPorUrgencia(plan, continuaciones, estado.getReloj());
+        if (desviables.isEmpty()) {
+            return plan;
+        }
+        List<Ruta> seMantienen = new ArrayList<>(continuaciones);
+        seMantienen.removeAll(desviables);
+        Solucion conDesvio = planificarReservando(estado, seMantienen);
+        if (evaluador.evaluarPlan(conDesvio, estado).factible()
+                && evaluador.penalidadPorNoAsignados(conDesvio, estado, parametros)
+                < evaluador.penalidadPorNoAsignados(plan, estado, parametros)) {
+            for (Ruta liberada : desviables) {
+                enCurso.remove(liberada.getVehiculo().getId());
+            }
+            return conDesvio;
+        }
+        return plan;
+    }
+
+    /** Planifica todo lo que no está reservado y suma las entregas reservadas al plan. */
+    private Solucion planificarReservando(EstadoOperacion estado, List<Ruta> continuaciones) {
+        Set<String> unidadesReservadas = new HashSet<>();
+        Set<String> pedidosReservados = new HashSet<>();
+        for (Ruta ruta : continuaciones) {
+            unidadesReservadas.add(ruta.getVehiculo().getId());
+            pedidosReservados.add(ruta.getPedidos().get(0).getId());
         }
         EstadoOperacion restante = new EstadoOperacion(estado.getReloj(),
                 estado.getPedidos().stream().filter(p -> !pedidosReservados.contains(p.getId())).toList(),
@@ -919,6 +955,36 @@ public final class Simulador {
         for (Ruta ruta : continuaciones) plan.agregarRuta(ruta);
         evaluador.sincronizarMetricas(plan, estado);
         return plan;
+    }
+
+    /**
+     * Reservas que convendría soltar: las de pedidos menos urgentes que el más urgente de los que
+     * el plan dejó sin atender. Si lo que quedó afuera no apremia, no se suelta ninguna.
+     */
+    private List<Ruta> desviablesPorUrgencia(Solucion plan, List<Ruta> reservas, LocalDateTime reloj) {
+        double urgenciaSinAtender = 1.0;
+        boolean hayNuevos = false;
+        for (Pedido sinAtender : plan.getPedidosNoAsignados()) {
+            double urgencia = evaluador.urgencia(sinAtender, reloj);
+            if (urgencia > 1.0) {
+                urgenciaSinAtender = Math.max(urgenciaSinAtender, urgencia);
+                hayNuevos |= desvioIntentadoPor.add(sinAtender.getIdOriginal());
+            }
+        }
+        // Se intenta una vez por pedido. El desvío rinde en el corte en que entra lo urgente:
+        // ahí la flota entera va comprometida con lo holgado. En los cortes siguientes las
+        // unidades desviadas ya van reservadas a lo urgente, y repetir el intento duplicaba el
+        // tiempo de cada planificación durante todo el colapso sin salvar casi nada más.
+        if (urgenciaSinAtender <= 1.0 || !hayNuevos) {
+            return List.of();
+        }
+        List<Ruta> desviables = new ArrayList<>();
+        for (Ruta reserva : reservas) {
+            if (evaluador.urgencia(reserva.getPedidos().get(0), reloj) < urgenciaSinAtender) {
+                desviables.add(reserva);
+            }
+        }
+        return desviables;
     }
 
     /**
@@ -1044,6 +1110,12 @@ public final class Simulador {
      * bicicleta desocupada puede llevarse una parte en lugar de mirar cómo vence el pedido. No
      * suma acondicionamiento: solo la primera parte de un pedido paga esa hora. Cada corte parte
      * una vez más, de modo que en pocos cortes las partes se ajustan a lo que hay libre.
+     *
+     * Cada unidad libre da para <b>una</b> partición por corte, y se reparten empezando por lo
+     * que vence antes. Antes se partía todo lo que quedaba sin asignar contra la misma unidad
+     * libre: con doce bicicletas desocupadas, cien pedidos holgados terminaban partidos en trozos
+     * de cuatro en cada corte. La cola se multiplicaba sin que nadie pudiera llevarse esos trozos,
+     * y el tiempo de cada planificación crecía con ella hasta pasarse del salto.
      */
     private void partirLosQueNadiePudoTomar(
             Solucion plan,
@@ -1062,14 +1134,18 @@ public final class Simulador {
             }
         }
         int mayorCapacidad = 0;
-        // Una unidad libre por capacidad y esquina basta: las demás iguales darían lo mismo.
+        // Una unidad libre por capacidad y esquina basta para probar: las demás iguales darían
+        // lo mismo. Sí se cuenta cuántas hay, porque cada una se lleva una sola parte.
         Map<String, Vehiculo> libres = new LinkedHashMap<>();
+        Map<String, Integer> cupos = new HashMap<>();
         for (Vehiculo unidad : unidades.values()) {
             if (unidad.getEstado().admiteAsignacion()) {
                 mayorCapacidad = Math.max(mayorCapacidad, unidad.getCapacidad());
                 if (!conViajes.contains(unidad.getId())) {
-                    libres.putIfAbsent(unidad.getCapacidad() + "@" + unidad.getUbicacion()
-                            + "@" + unidad.getVelocidadKmH(), unidad);
+                    String clave = unidad.getCapacidad() + "@" + unidad.getUbicacion()
+                            + "@" + unidad.getVelocidadKmH();
+                    libres.putIfAbsent(clave, unidad);
+                    cupos.merge(clave, 1, Integer::sum);
                 }
             }
         }
@@ -1077,29 +1153,67 @@ public final class Simulador {
             return;
         }
 
-        for (Pedido sinAsignar : plan.getPedidosNoAsignados()) {
+        List<Pedido> porVencimiento = new ArrayList<>(plan.getPedidosNoAsignados());
+        porVencimiento.sort(java.util.Comparator.comparing(Pedido::getFechaLimite));
+        for (Pedido sinAsignar : porVencimiento) {
             if (!pendientes.contains(sinAsignar)) {
                 continue;
             }
             int cantidad = sinAsignar.getCantidad();
             int corte = 0;
+            String usada = null;
             if (cantidad > mayorCapacidad) {
                 corte = mayorCapacidad;
             } else {
-                for (Vehiculo libre : libres.values()) {
-                    int capacidad = libre.getCapacidad();
+                if (libres.isEmpty()) {
+                    continue;
+                }
+                for (Map.Entry<String, Vehiculo> libre : libres.entrySet()) {
+                    int capacidad = libre.getValue().getCapacidad();
                     if (capacidad < cantidad && capacidad > corte
-                            && llegaATiempo(libre, sinAsignar.partirEn(capacidad).get(0), estado)) {
+                            && llegaATiempo(libre.getValue(), sinAsignar.partirEn(capacidad).get(0), estado)) {
                         corte = capacidad;
+                        usada = libre.getKey();
                     }
                 }
             }
             if (corte == 0) {
                 continue;
             }
+            if (usada != null && cupos.merge(usada, -1, Integer::sum) <= 0) {
+                libres.remove(usada);
+            }
             pendientes.remove(sinAsignar);
             pendientes.addAll(sinAsignar.partirEn(corte));
         }
+    }
+
+    /**
+     * Un pedido más grande que la unidad más grande entra a la cola ya partido a su medida.
+     *
+     * Entero no lo puede colocar ningún algoritmo, porque no cabe en ningún viaje, y quedaba
+     * para la pasada final de reparto, que llega cuando lo holgado ya ocupó la flota. Partido
+     * desde la llegada compite por urgencia como cualquier otro pedido: noventa productos con
+     * cuatro horas de plazo pasan delante de los de treinta y seis en el mismo corte en que
+     * llegan, en lugar de esperar a que el simulador los vaya partiendo de a uno por corte.
+     */
+    private List<Pedido> aLaMedidaDeLaFlota(Pedido pedido, Map<String, Vehiculo> unidades) {
+        if (!permiteEntregasParciales) {
+            return List.of(pedido);
+        }
+        int mayorCapacidad = 0;
+        for (Vehiculo unidad : unidades.values()) {
+            mayorCapacidad = Math.max(mayorCapacidad, unidad.getCapacidad());
+        }
+        List<Pedido> partes = new ArrayList<>();
+        Pedido resto = pedido;
+        while (mayorCapacidad > 0 && resto.getCantidad() > mayorCapacidad) {
+            List<Pedido> dos = resto.partirEn(mayorCapacidad);
+            partes.add(dos.get(0));
+            resto = dos.get(1);
+        }
+        partes.add(resto);
+        return partes;
     }
 
     /** Si la unidad, saliendo ahora y cargando en algún almacén, entregaría esa parte en plazo. */

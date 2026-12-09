@@ -91,8 +91,8 @@
 .ui-encuadrada.mapview .mapa-reproductor button.reproduccion-principal { width: auto; min-width: 84px; height: 30px; }
 /* Cuatro tiempos arriba; el reproductor se superpone solo al abrirlo. */
 .ui-encuadrada.mapview .mapa-relojes {
-  display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; min-width: 0;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0;
+  overflow: visible;
 }
 .ui-encuadrada.mapview .reloj-compacto {
   display: inline-flex; align-items: center; flex: 0 0 auto; gap: 8px;
@@ -132,13 +132,14 @@
   gap: 6px; overflow: visible; min-height: 0; }
 .ui-encuadrada.mapview .panel-relojes .reloj-compacto { flex-direction: column; align-items: flex-start; gap: 2px;
   min-width: 0; padding: 5px 8px; white-space: normal; }
-.ui-encuadrada.mapview .panel-relojes .refrigerio-indicador { grid-column: 1 / -1; justify-content: center; margin: 0; }
 .reloj-fecha-hora { display: grid; }
 .reloj-fecha-hora strong { font-size: 14px; font-weight: 800; line-height: 1.1; }
 .panel-relojes .reloj-compacto small { margin-top: 2px; font-size: 10px; font-weight: 600; color: #52627b; font-variant-numeric: tabular-nums; }
 /* KPI de la operación en la franja superior del mapa, donde antes estaban los relojes. */
-.mapa-kpis { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; overflow-x: auto; scrollbar-width: thin; }
+.mapa-kpis { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; min-height: 32px; }
 .mapa-kpis .top-estado { margin-left: 0; }
+.mapa-kpis .refrigerio-indicador { flex: 0 0 auto; margin-left: 0; min-height: 32px;
+  box-sizing: border-box; padding: 8px 10px; font-size: 11px; }
 .kpi-producto { display: inline-flex; flex: none; align-items: center; gap: 7px; padding: 8px 10px;
   border: 1px solid #dce3ee; border-radius: 10px; background: #fff; font-size: 11px; white-space: nowrap; }
 .kpi-producto svg { flex: none; color: var(--brand-red); }
@@ -237,8 +238,14 @@
   border: 1px solid #c7d2fe; border-radius: 8px; background: #f5f6ff; color: #24347b;
   font-size: 11px; font-weight: 600; white-space: nowrap; }
 .refrigerio-indicador.refrigerio-activo { color: #fff; background: #24347b; border-color: #24347b; }
-.mapa-refrigerio circle { fill: #24347b; stroke: white; stroke-width: 1.2; }
-.mapa-refrigerio path { fill: none; stroke: white; stroke-width: .9; stroke-linecap: round; stroke-linejoin: round; }
+.mapa-refrigerio .refrigerio-marco { fill: #fff8ed; stroke: #24347b; stroke-width: 1; }
+.mapa-refrigerio .refrigerio-pan { fill: #c88e54; stroke: #795235; stroke-width: .5; }
+.mapa-refrigerio .refrigerio-relleno { fill: none; stroke: #68452f; stroke-width: 1.5; stroke-linecap: round; }
+.mapa-refrigerio .refrigerio-cantidad { font-size: 6px; font-weight: 800; fill: #24347b; stroke: white; stroke-width: 1.5; paint-order: stroke; }
+.ut-disponibilidad.estado-refrigerio { color: #24347b; background: #fff8ed; border: 1px solid #d7c7af; }
+.ut[data-estado=refrigerio] { border-left-color: #c88e54; }
+.ut-comida { flex: none; font-size: 12px; line-height: 1; }
+.ut-refrigerio-detalle { color: #24347b; }
 @media (max-width: 700px) {
   .mapa-relojes { flex-wrap: wrap; }
   .refrigerio-indicador { margin-left: auto; padding: 3px 7px; font-size: 9px; }

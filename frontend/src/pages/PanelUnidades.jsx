@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { agruparRefrigerios, pausaDeUnidad } from '../refrigerio.js';
+import { aMs, aIso } from '../reloj.js';
 import { numero, decimal, tipoVehiculo, estadoVehiculo, hora } from '../formato.js';
 import { filasDeUnidades, ordenarUnidades, filtrarUnidades, ORDENES, RANGOS_KM } from '../unidades.js';
 import { etiquetasDeCarga } from '../carga.js';
@@ -17,7 +19,8 @@ import DibujoVehiculo from '../components/DibujoVehiculo.jsx';
  * inventa esa interpolación y declara de cuándo es el dato.
  */
 export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada, alSeleccionar,
-  reloj, trayectos = null, umbrales = UMBRALES_POR_OMISION }) {
+  reloj, trayectos = null, umbrales = UMBRALES_POR_OMISION, agendaRefrigerios }) {
+  const horarios = useMemo(() => agruparRefrigerios(agendaRefrigerios), [agendaRefrigerios]);
   const ETIQUETAS_CARGA = etiquetasDeCarga(umbrales.carga);
   const [orden, setOrden] = useState('ocupacion-desc');
   const [abierta, setAbierta] = useState(null);
@@ -112,17 +115,19 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
 
     <div className="lista-unidades">{filas.map(fila => {
       const averia = fila.estado === 'AVERIADO' ? averias?.get(fila.id) : null;
+      const comida = pausaDeUnidad(fila, aMs(reloj), horarios);
       const activa = seleccionada === fila.id;
       const regresando = fila.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(fila.estado);
-      const destino = regresando ? `↩ ${fila.retornoId || fila.origenId || 'almacén'}`
+      const destino = comida ? 'En refrigerio'
+        : regresando ? `↩ ${fila.retornoId || fila.origenId || 'almacén'}`
         : fila.destino ? `→ (${fila.destino.x}, ${fila.destino.y})` : estadoVehiculo(fila.estado);
       const minutos = regresando && fila.minutosAlOrigen !== null ? Math.ceil(fila.minutosAlOrigen)
         : fila.minutosAlDestino;
       return <div key={fila.id} className={`ut ${activa ? 'ut-activa' : ''}`}
-        data-estado={fila.estado?.toLowerCase()}
+        data-estado={comida ? 'refrigerio' : fila.estado?.toLowerCase()}
         ref={nodo => { nodo ? filaRef.current.set(fila.id, nodo) : filaRef.current.delete(fila.id); }}>
         <button type="button" className="ut-cabecera" aria-pressed={activa}
-          title={`${tipoVehiculo(fila.tipo)} · ${estadoVehiculo(fila.estado)} · ${ETIQUETAS_CARGA[fila.nivel]}`}
+          title={`${tipoVehiculo(fila.tipo)} · ${comida ? 'En refrigerio hasta ' + hora(aIso(comida.hasta)) : estadoVehiculo(fila.estado)} · ${ETIQUETAS_CARGA[fila.nivel]}`}
           onClick={() => alSeleccionar(activa ? null : fila.id)}>
           <span className="ut-linea">
             <svg className={`ut-icono mapa-carga-${fila.nivel}`} viewBox="0 0 32 32" role="img"
@@ -130,13 +135,16 @@ export default function PanelUnidades({ vehiculos, rutas, averias, seleccionada,
               <DibujoVehiculo tipo={fila.tipo} semaforo /></svg>
             <b>{fila.id}</b>
             <span className="ut-pct">{fila.porcentaje === null ? '—' : `${fila.porcentaje} %`}</span>
+            {comida && <span className="ut-comida" aria-hidden="true"
+              title={`En refrigerio hasta ${hora(aIso(comida.hasta))}`}>🍔</span>}
             <span className="ut-destino">{destino}</span>
             {averia && <span className={`ut-averia mapa-averia-${averia.tipo.toLowerCase()}`}
               title={ETIQUETAS_AVERIA[averia.tipo]}>T{averia.tipo.slice(-1)}</span>}
-            <span className="ut-eta">{Number.isFinite(minutos) ? `${numero(minutos)} min` : ''}</span>
+            <span className="ut-eta">{!comida && Number.isFinite(minutos) ? `${numero(minutos)} min` : ''}</span>
           </span>
         </button>
         {activa && <div className="ut-detalle">
+          {comida && <span className="ut-refrigerio-detalle">🍔 En refrigerio hasta {hora(aIso(comida.hasta))}</span>}
           {(fila.salida || fila.llegada) && <span>Salida {hora(fila.salida)} · llegada {hora(fila.llegada)}</span>}
           {(fila.kmAlDestino !== null || fila.kmRecorridos !== null) && <span>
             {fila.kmAlDestino !== null ? `${decimal(fila.kmAlDestino, ' km')} al destino` : 'Sin destino inmediato'}

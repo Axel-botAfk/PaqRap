@@ -75,6 +75,7 @@ export default function App() {
   // registran mientras corre) vienen aparte.
   const [almacenesBase, setAlmacenesBase] = useState(LISTA_VACIA);
   const [refrigerioBase, setRefrigerioBase] = useState(null);
+  const [agendaRefrigerios, setAgendaRefrigerios] = useState(null);
   const [bloqueosOperacion, setBloqueosOperacion] = useState(LISTA_VACIA);
   const [ejecucion, setEjecucion] = useState(null);
   const [id, setId] = useState(() => {
@@ -548,6 +549,15 @@ export default function App() {
   const instanteVivo = Number.isFinite(instanteVivoMs) ? aIso(instanteVivoMs) : null;
   const instanteReproducido = modoVivo ? instanteVivo || ejecucion.reloj
     : fotogramas[indiceFotograma]?.reloj || ejecucion?.reloj || null;
+  const fechaRefrigerios = instanteReproducido?.slice(0, 10) || ejecucion?.inicio?.slice(0, 10);
+  useEffect(() => {
+    let activo = true;
+    setAgendaRefrigerios(null);
+    if (id && fechaRefrigerios) api.refrigerios(id, fechaRefrigerios)
+      .then(agenda => { if (activo) setAgendaRefrigerios(agenda); })
+      .catch(() => { if (activo) setAviso('No se pudo consultar la agenda de refrigerios.'); });
+    return () => { activo = false; };
+  }, [id, fechaRefrigerios]);
   // Las unidades del corte publicado que corresponde al instante mostrado: la misma fuente que
   // usa el mapa, para que el panel y la ficha del mapa no digan cifras distintas.
   const vehiculosDelInstante = useMemo(() => vehiculosObservadosEn(
@@ -947,6 +957,7 @@ export default function App() {
         <Mapa key={id || 'sin-ejecucion'} ejecucion={ejecucion} rutas={rutasVisibles}
           calculandoRutas={calculandoRutas} rutaSeleccionada={rutaSeleccionada}
           rutasEnvioSeleccionadas={rutasDelEnvio.rutas} mapaDatos={mapaVista}
+          agendaRefrigerios={agendaRefrigerios}
           inventario={inventarioDelInstante} fotogramas={fotogramas} indiceFotograma={indiceFotograma}
           reproduciendo={reproduciendo} pasoMs={pasoMs}
           velocidadHabilitada={reproduccionIniciada && !modoVivo}
@@ -1006,6 +1017,7 @@ export default function App() {
             setSeleccionEnvio(seleccion);
           }}
           inventario={inventarioDelInstante} mapaDatos={mapaVista} averias={averias} aviso={aviso}
+          agendaRefrigerios={agendaRefrigerios}
           progreso={progreso} vehiculos={vehiculosDelInstante} planes={planes}
           averiasDelInstante={averiasDelInstante} instante={instanteReproducido}
           trayectos={modoVivo ? ejecucion?.trayectos || LISTA_VACIA

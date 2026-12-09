@@ -8,6 +8,29 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RefrigerioTest {
+    @Test void dosUnidadesPausanEnHorasDistintasSinDetenerTodaLaFlota() {
+        var central = Almacen.central("C", new Ubicacion(5, 10));
+        var a = new Vehiculo("TA01", TipoVehiculo.AUTO, EstadoVehiculo.DISPONIBLE, central.getUbicacion())
+                .conRefrigerio(t -> Turnos.inicioDelTurno(t).plusHours(1));
+        var b = new Vehiculo("TA02", TipoVehiculo.AUTO, EstadoVehiculo.DISPONIBLE, central.getUbicacion())
+                .conRefrigerio(t -> Turnos.inicioDelTurno(t).plusHours(5));
+        var ruteo = new EnrutadorBloqueos(MapaBloqueos.vacio());
+        Map<LocalDateTime, List<Vehiculo>> cortes = new TreeMap<>();
+        var simulador = new Simulador(new ConstructorVecinoMasCercano(ruteo), ruteo, List.of(central),
+                new Parametros(1, .3, 7), Duration.ofMinutes(15), false).observadoPor(new Observador() {
+            public void alPlanificar(LocalDateTime t, EstadoOperacion e, Solucion s, MedicionDePlanificacion m, AvanceDeLaOperacion x) {}
+            public void alAvanzar(LocalDateTime t, List<Vehiculo> vs) { cortes.put(t, vs); }
+        });
+        var pedidos = List.of(new Pedido("P1", "X", new Ubicacion(65, 10), 24, hora(7, 30), 12),
+                new Pedido("P2", "Y", new Ubicacion(5, 48), 24, hora(7, 30), 12));
+        simulador.correr(hora(7, 30), Duration.ofHours(4), pedidos, List.of(a, b));
+        var a8 = cortes.get(hora(8, 0)).stream().filter(v -> v.getId().equals("TA01")).findFirst().orElseThrow();
+        var a845 = cortes.get(hora(8, 45)).stream().filter(v -> v.getId().equals("TA01")).findFirst().orElseThrow();
+        var b8 = cortes.get(hora(8, 0)).stream().filter(v -> v.getId().equals("TA02")).findFirst().orElseThrow();
+        var b845 = cortes.get(hora(8, 45)).stream().filter(v -> v.getId().equals("TA02")).findFirst().orElseThrow();
+        assertEquals(a8.getUbicacion(), a845.getUbicacion());
+        assertNotEquals(b8.getUbicacion(), b845.getUbicacion());
+    }
     private LocalDateTime hora(int h, int m) { return LocalDateTime.of(2026, 9, 1, h, m); }
     @Test void replanificarDentroDeLaComidaEsperaHastaElFin() {
         for (int h : List.of(3, 11, 19)) {

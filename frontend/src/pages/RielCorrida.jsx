@@ -21,7 +21,7 @@ const NOMBRE_ESCENARIO = { OPERACION_DIARIA: 'Operación diaria', PERIODO_5_DIAS
 export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   calculandoRutas, rutaSeleccionada, alSeleccionarRuta,
   seleccionEnvio = null, rutasDelEnvio = null, alSeleccionarEnvio = () => {},
-  inventario, mapaDatos, averias,
+  inventario, mapaDatos, averias, agendaRefrigerios,
   aviso, progreso, vehiculos = [], averiasDelInstante = null, instante = null,
   unidadSeleccionada = null, alSeleccionarUnidad = () => {},
   almacenSeleccionado = null, alSeleccionarAlmacen = () => {}, trayectos = null,
@@ -148,7 +148,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
       nota={vehiculos.length ? numero(vehiculos.length) : null}>
       <PanelUnidades vehiculos={vehiculos} rutas={rutas} averias={averiasDelInstante}
         seleccionada={unidadSeleccionada} alSeleccionar={alSeleccionarUnidad} reloj={instante}
-        trayectos={trayectos} umbrales={umbrales} />
+        trayectos={trayectos} umbrales={umbrales} agendaRefrigerios={agendaRefrigerios} />
     </Acordeon>
 
     <Acordeon titulo="Registrar avería" abierto={false}

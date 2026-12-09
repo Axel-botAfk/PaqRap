@@ -5,7 +5,7 @@ import { xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
   segmentosEnInstante, retornosEnInstante, rutaFinalizadaEn, orientacionEnTrayecto, orientacionEnFotogramas,
   giroMasCorto, actividadDeUnidad, proximaParadaDeUnidad, tramosHastaParada } from '../mapa.js';
 import { aMs, aIso } from '../reloj.js';
-import { refrigerioEn } from '../refrigerio.js';
+import { agruparRefrigerios, pausaDeUnidad } from '../refrigerio.js';
 import { bloqueosEn } from '../bloqueos.js';
 import { ocupacionDeAlmacen, COLORES_OCUPACION, ETIQUETAS_OCUPACION, NIVELES_OCUPACION } from '../ocupacion.js';
 import { esFinal } from '../services/api.js';
@@ -64,7 +64,7 @@ function FechaYHora({ texto }) {
 }
 
 export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSeleccionada,
-  rutasEnvioSeleccionadas = LISTA_VACIA, mapaDatos,
+  rutasEnvioSeleccionadas = LISTA_VACIA, mapaDatos, agendaRefrigerios,
   inventario, instante, fotogramas, indiceFotograma, alCambiarFotograma, reproduciendo,
   alReproducir, pasoMs, alCambiarPaso, velocidadHabilitada = false,
   enVivo = false, trayectosEnVivo = null,
@@ -279,16 +279,16 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const bloqueados = useMemo(() => nodosBloqueados(bloqueosActivos), [mapaDatos, claveBloqueos, anchoMapa, altoMapa]);
   // En vivo cada unidad sigue los hitos que el simulador informó para la ventana; las que no
   // tienen recorrido se quedaron quietas y se muestran donde las deja el corte.
+  const horariosPorUnidad = useMemo(() => agruparRefrigerios(agendaRefrigerios), [agendaRefrigerios]);
   const trayectosPreparados = useMemo(() => trayectosEnVivo
-    ? prepararTrayectos(trayectosEnVivo, aMs, bloqueados, mapaDatos?.refrigerio) : null,
-  [trayectosEnVivo, bloqueados, mapaDatos?.refrigerio]);
+    ? prepararTrayectos(trayectosEnVivo, aMs, bloqueados, horariosPorUnidad) : null,
+  [trayectosEnVivo, bloqueados, horariosPorUnidad]);
   const trayectosParaGiro = useMemo(() => prepararTrayectos(
-    enVivo ? trayectosEnVivo : trayectosDelInstante, aMs, bloqueados, mapaDatos?.refrigerio),
-  [enVivo, trayectosEnVivo, trayectosDelInstante, bloqueados, mapaDatos?.refrigerio]);
+    enVivo ? trayectosEnVivo : trayectosDelInstante, aMs, bloqueados, horariosPorUnidad),
+  [enVivo, trayectosEnVivo, trayectosDelInstante, bloqueados, horariosPorUnidad]);
   const instanteMs = instante ? aMs(instante) : NaN;
-  const pausaComida = ejecucion ? refrigerioEn(instanteMs, mapaDatos?.refrigerio) : null;
-  const enRefrigerio = !!pausaComida && instanteMs >= pausaComida.desde && instanteMs < pausaComida.hasta;
-  const unidadEnRefrigerio = v => enRefrigerio && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado);
+  const pausaDe = v => ejecucion ? pausaDeUnidad(v, instanteMs, horariosPorUnidad) : null;
+  const unidadEnRefrigerio = v => !!pausaDe(v);
   const retornos = useMemo(() => retornosEnInstante(trayectosParaGiro, instanteMs), [trayectosParaGiro, instanteMs]);
   const destinoDeRetorno = vehiculoId => {
     const unidad = vehiculosTodos.find(v => v.id === vehiculoId);
@@ -558,7 +558,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   }
 
   const DETALLE_MAXIMO = 6;
-  const estadoDeUnidad = v => v.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado)
+  const unidadesComiendo = vehiculosTodos.filter(unidadEnRefrigerio);
+  const estadoDeUnidad = v => unidadEnRefrigerio(v) ? `En refrigerio hasta ${fecha(aIso(pausaDe(v).hasta))}`
+    : v.retornando && !['AVERIADO', 'EN_MANTENIMIENTO'].includes(v.estado)
     ? `Retornando a ${destinoDeRetorno(v.id) || 'un almacén'}` : estadoVehiculo(v.estado);
   function fichaDeUnidades(grupo, detalleIndividual = false) {
     if (detalleIndividual) return {
@@ -571,7 +573,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       const v = grupo[0];
       const regresa = retornos.some(r => r.vehiculoId === v.id);
       const actividad = actividadDeUnidad(v, instanteMs, rutas, trayectosParaGiro.get(v.id));
-      const textoActividad = unidadEnRefrigerio(v) ? `En refrigerio hasta ${fecha(aIso(pausaComida.hasta))}`
+      const textoActividad = unidadEnRefrigerio(v) ? estadoDeUnidad(v)
         : regresa ? `Regresando a ${destinoDeRetorno(v.id) || 'un almacén'}`
         : actividad ? `${actividad.texto}${actividad.hasta ? ' hasta ' + fecha(actividad.hasta) : ''}` : estadoVehiculo(v.estado);
       const averiaDeLaUnidad = averiasVigentes.get(v.id);
@@ -675,12 +677,6 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <small title="Tiempo simulado transcurrido">lleva {ejecucion && instante
           ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</small>
       </time>
-      {pausaComida && <span className={`refrigerio-indicador ${enRefrigerio ? 'refrigerio-activo' : ''}`}
-        role="status" title="Horario del motor, según el reloj simulado. Las unidades operativas no avanzan durante el refrigerio.">
-        <span aria-hidden="true">☕</span>
-        {enRefrigerio ? `Refrigerio hasta ${fechaReloj(aIso(pausaComida.hasta)).split(' ').at(-1)}`
-          : `Refrigerio ${fechaReloj(aIso(pausaComida.desde)).split(' ').at(-1)}`}
-        </span>}
     </div>
   </PanelFlotante>;
 
@@ -707,7 +703,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
 
   return <div className="mapa-lienzo">
     {/* Indicadores del instante en la franja superior; los relojes flotan sobre el mapa. */}
-    <div className="mapa-kpis" role="group" aria-label="Indicadores de la operación">{indicadores}</div>
+    <div className="mapa-kpis" role="group" aria-label="Indicadores de la operación">
+      {indicadores}
+      {ejecucion && agendaRefrigerios && <span className={`refrigerio-indicador ${unidadesComiendo.length ? 'refrigerio-activo' : ''}`}
+        role="status" title="Cantidad de unidades en refrigerio en el instante mostrado. Es una pausa programada, no una avería.">
+        <span aria-hidden="true">🍔</span>
+        {`En refrigerio: ${unidadesComiendo.length} ${unidadesComiendo.length === 1 ? 'unidad' : 'unidades'}`}
+      </span>}
+    </div>
     <div className="mapa-ventana" ref={lienzoRef}>
     <svg ref={svgRef} className={`mapa ${arrastrando ? 'mapa-arrastrando' : ''}`}
       viewBox={`${marco.x} ${marco.y} ${marco.ancho} ${marco.alto}`}
@@ -882,9 +885,11 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           </>}
         </>}
         {grupo.some(unidadEnRefrigerio) && <g className="mapa-refrigerio" transform="translate(-6,-8)" pointerEvents="none">
-          <title>En refrigerio: unidad detenida hasta {fecha(aIso(pausaComida.hasta))}</title>
-          <circle r="5.5" />
-          <path d="M-2.8 -2h4v3.1c0 2-4 2-4 0Z M1.2 -1.5h1.3c2 0 2 2.2 0 2.2H1.2 M-3.2 3h6" />
+          <title>{grupo.filter(unidadEnRefrigerio).map(v => `${v.id}: ${estadoDeUnidad(v)}`).join('; ')}. Pausa programada, sin avería.</title>
+          <rect className="refrigerio-marco" x="-6" y="-6" width="12" height="12" rx="3" />
+          <path className="refrigerio-pan" d="M-4 -1C-4 -5 4 -5 4 -1Z M-4 2H4V3.5H-4Z" />
+          <path className="refrigerio-relleno" d="M-4.3 .5H4.3" />
+          {grupo.length > 1 && <text x="6" y="8" textAnchor="middle" className="refrigerio-cantidad">{grupo.filter(unidadEnRefrigerio).length}</text>}
         </g>}
       </g>;
       })}
@@ -922,7 +927,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           <span><svg className="leyenda-trazo" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Ruta pendiente (color de su unidad)</span>
           <span><svg className="leyenda-trazo leyenda-trazo-recorrido" viewBox="0 0 28 8" aria-hidden="true" focusable="false"><path d="M1 4h26" /></svg> Tramo ya recorrido</span>
           <span><svg className="leyenda-trazo leyenda-retorno" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4h26" /></svg> Regreso al almacén sin entregas</span>
-          <span>☕ Refrigerio: la unidad permanece detenida</span>
+          <span>🍔 Refrigerio programado: unidad detenida, sin avería</span>
           <span><i className="punto punto-salida" /> S: salida</span>
           <span><i className="punto punto-llegada" /> Números: orden de entrega (aro: última)</span>
           <span><i className="punto punto-alerta" /> Sin asignar</span>

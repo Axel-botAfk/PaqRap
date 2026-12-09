@@ -205,12 +205,12 @@ public final class Evaluador {
         // no hay nada que recoger y el viaje empieza donde esté.
         if (!saleYaCargado && !posicionInicial.equals(almacen.getUbicacion())) {
             double hastaElAlmacen = calculadorDistancia.calcularKm(
-                    posicionInicial, almacen.getUbicacion(), reloj, velocidad);
+                    posicionInicial, almacen.getUbicacion(), reloj, vehiculo);
             if (Double.isInfinite(hastaElAlmacen)) {
                 return MetricasRuta.infactible();
             }
             distanciaTotal += hastaElAlmacen;
-            reloj = Turnos.avanzar(reloj, hastaElAlmacen / velocidad);
+            reloj = vehiculo.avanzar(reloj, hastaElAlmacen / velocidad);
         }
 
         LocalDateTime horaCarga = reloj;
@@ -219,14 +219,14 @@ public final class Evaluador {
 
         for (Pedido pedido : pedidos) {
             double distanciaTramo = calculadorDistancia.calcularKm(
-                    ubicacionActual, pedido.getDestino(), reloj, velocidad);
+                    ubicacionActual, pedido.getDestino(), reloj, vehiculo);
             if (Double.isInfinite(distanciaTramo)) {
                 // No hay camino hasta el destino sin atravesar un tramo cerrado.
                 return MetricasRuta.infactible();
             }
             distanciaTotal += distanciaTramo;
 
-            LocalDateTime llegada = Turnos.avanzar(reloj, distanciaTramo / velocidad);
+            LocalDateTime llegada = vehiculo.avanzar(reloj, distanciaTramo / velocidad);
 
             // Borde inferior de la ventana: no se puede entregar un pedido que todavía no se
             // registró. Si la unidad llega antes, espera. Solo ocurre cuando la planificación
@@ -243,7 +243,7 @@ public final class Evaluador {
             // Una hora por pedido y no por visita: de un pedido partido, solo la primera parte
             // ocupa a su unidad acondicionando.
             reloj = pedido.pagaAcondicionamiento()
-                    ? Turnos.avanzar(llegada, HORAS_ACONDICIONAMIENTO_POR_ENTREGA)
+                    ? vehiculo.avanzar(llegada, HORAS_ACONDICIONAMIENTO_POR_ENTREGA)
                     : llegada;
             ubicacionActual = pedido.getDestino();
         }

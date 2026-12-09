@@ -280,6 +280,9 @@ public final class ApiModels {
                                       LocalDateTime ultimaRecepcion, boolean persistente) { }
     public record BloqueosCargadosVista(List<BloqueoVista> aceptados,
                                         List<LineaRechazadaVista> rechazados) { }
+    public record RefrigerioUnidadVista(String unidadId, LocalDateTime inicio, LocalDateTime fin) { }
+    public record AgendaRefrigeriosVista(String modo, LocalDate fecha, List<RefrigerioUnidadVista> intervalos) { }
+
     public record HorarioRefrigerioVista(List<Integer> horasInicio, int duracionMinutos) {
         static HorarioRefrigerioVista delMotor() {
             return new HorarioRefrigerioVista(com.paqrap.modelo.Turnos.horasDeRefrigerio(),

@@ -1,5 +1,22 @@
+import { aMs } from './reloj.js';
+
+/** Agrupa la agenda real del motor por unidad; nunca sortea horarios en el navegador. */
+export function agruparRefrigerios(agenda) {
+  const horarios = new Map();
+  for (const pausa of agenda?.intervalos || []) {
+    if (!horarios.has(pausa.unidadId)) horarios.set(pausa.unidadId, { intervalos: [] });
+    horarios.get(pausa.unidadId).intervalos.push(pausa);
+  }
+  return horarios;
+}
+
 /** Horarios enviados por el motor; eje UTC ficticio de reloj.js, sin aplicar la zona del navegador. */
 export function pausasEntre(desdeMs, hastaMs, horario) {
+  if (horario?.intervalos) return horario.intervalos
+    .map(p => ({ desde: aMs(p.inicio), hasta: aMs(p.fin) }))
+    .filter(p => Number.isFinite(p.desde) && Number.isFinite(p.hasta)
+      && p.desde <= hastaMs && p.hasta > desdeMs)
+    .sort((a, b) => a.desde - b.desde);
   if (!Number.isFinite(desdeMs) || !Number.isFinite(hastaMs) || hastaMs < desdeMs
       || !horario?.horasInicio?.length || !(horario.duracionMinutos > 0)) return [];
   const dia = new Date(desdeMs);
@@ -16,6 +33,12 @@ export function pausasEntre(desdeMs, hastaMs, horario) {
     dia.setUTCDate(dia.getUTCDate() + 1);
   }
   return pausas.sort((a, b) => a.desde - b.desde);
+}
+
+export function pausaDeUnidad(unidad, instanteMs, horarios) {
+  if (['AVERIADO', 'EN_MANTENIMIENTO'].includes(unidad.estado)) return null;
+  const pausa = refrigerioEn(instanteMs, horarios.get(unidad.id));
+  return pausa && instanteMs >= pausa.desde && instanteMs < pausa.hasta ? pausa : null;
 }
 
 export function refrigerioEn(instanteMs, horario) {

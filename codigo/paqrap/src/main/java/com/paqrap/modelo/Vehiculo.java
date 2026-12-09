@@ -22,6 +22,7 @@ public final class Vehiculo {
     private final LocalDateTime disponibleDesde;
     private final int cargaABordo;
     private final ConfiguracionFlota configuracion;
+    private final Turnos.Horario horarioRefrigerio;
 
     public Vehiculo(
             String id,
@@ -52,6 +53,12 @@ public final class Vehiculo {
             int cargaABordo,
             ConfiguracionFlota configuracion
     ) {
+        this(id, tipo, estado, ubicacion, disponibleDesde, cargaABordo, configuracion, Turnos.HORARIO_FIJO);
+    }
+
+    private Vehiculo(String id, TipoVehiculo tipo, EstadoVehiculo estado, Ubicacion ubicacion,
+                     LocalDateTime disponibleDesde, int cargaABordo, ConfiguracionFlota configuracion,
+                     Turnos.Horario horarioRefrigerio) {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("El id del vehículo es obligatorio.");
         }
@@ -65,6 +72,7 @@ public final class Vehiculo {
         }
         this.cargaABordo = cargaABordo;
         this.configuracion = Objects.requireNonNull(configuracion, "La configuración es obligatoria.");
+        this.horarioRefrigerio = Objects.requireNonNull(horarioRefrigerio);
     }
 
     public String getId() {
@@ -118,21 +126,31 @@ public final class Vehiculo {
         return configuracion.de(tipo).costoPorKm();
     }
 
-    /** Copia de la unidad situada en otro nodo. */
+    public Turnos.Horario getHorarioRefrigerio() { return horarioRefrigerio; }
+
+    public LocalDateTime avanzar(LocalDateTime desde, double horas) {
+        return Turnos.avanzar(desde, horas, horarioRefrigerio);
+    }
+
+    public Vehiculo conRefrigerio(Turnos.Horario horario) {
+        return new Vehiculo(id, tipo, estado, ubicacion, disponibleDesde, cargaABordo, configuracion, horario);
+    }
+
     /** Copia de la unidad con otra cantidad de producto encima. */
     public Vehiculo conCarga(int unidadesABordo) {
         return new Vehiculo(
-                id, tipo, estado, ubicacion, disponibleDesde, unidadesABordo, configuracion);
+                id, tipo, estado, ubicacion, disponibleDesde, unidadesABordo, configuracion, horarioRefrigerio);
     }
 
+    /** Copia de la unidad situada en otro nodo, conservando su agenda. */
     public Vehiculo en(Ubicacion nuevaUbicacion) {
         return new Vehiculo(
-                id, tipo, estado, nuevaUbicacion, disponibleDesde, cargaABordo, configuracion);
+                id, tipo, estado, nuevaUbicacion, disponibleDesde, cargaABordo, configuracion, horarioRefrigerio);
     }
 
     public Vehiculo con(EstadoVehiculo nuevoEstado) {
         return new Vehiculo(
-                id, tipo, nuevoEstado, ubicacion, disponibleDesde, cargaABordo, configuracion);
+                id, tipo, nuevoEstado, ubicacion, disponibleDesde, cargaABordo, configuracion, horarioRefrigerio);
     }
 
     /** Dónde queda la unidad y desde cuándo vuelve a estar libre, tras avanzar la operación. */
@@ -143,7 +161,7 @@ public final class Vehiculo {
     /** Lo mismo, indicando además cuánto producto le quedó encima. */
     public Vehiculo tras(Ubicacion nuevaUbicacion, LocalDateTime instanteLibre, int carga) {
         return new Vehiculo(
-                id, tipo, estado, nuevaUbicacion, instanteLibre, carga, configuracion);
+                id, tipo, estado, nuevaUbicacion, instanteLibre, carga, configuracion, horarioRefrigerio);
     }
 
     @Override

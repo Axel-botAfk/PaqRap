@@ -404,12 +404,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .mapa-carga-vacio { fill: #8f9aac; }
 .mapa-carga-sin-datos, .mapa-carga-mixto { fill: #fff; stroke: #8f9aac; stroke-dasharray: 2 1; }
 .vehiculo-dibujo.mapa-carga-sin-datos, .vehiculo-dibujo.mapa-carga-mixto { stroke-dasharray: none; }
-/* Vehículos: tonos más vivos que los del resto del semáforo, para que se distingan en un ícono de
-   16 px; vacío o sin datos van en un gris claro. */
-:is(.vehiculo-dibujo, .ut-icono).mapa-carga-alta { --luz: #16a34a; }
-:is(.vehiculo-dibujo, .ut-icono).mapa-carga-intermedia { --luz: #facc15; }
-:is(.vehiculo-dibujo, .ut-icono).mapa-carga-baja { --luz: #ef2b2b; }
-:is(.vehiculo-dibujo, .ut-icono):is(.mapa-carga-vacio, .mapa-carga-sin-datos) { --luz: #c3cad5; }
+/* Vehículos: el color de la carga y un tono oscuro del mismo para los detalles del dibujo.
+   Vacío o sin datos van en gris. */
+:is(.vehiculo-dibujo, .ut-icono).mapa-carga-alta { --luz: #16a34a; --luz-oscura: #14532d; }
+:is(.vehiculo-dibujo, .ut-icono).mapa-carga-intermedia { --luz: #facc15; --luz-oscura: #a16207; }
+:is(.vehiculo-dibujo, .ut-icono).mapa-carga-baja { --luz: #ef2b2b; --luz-oscura: #991b1b; }
+:is(.vehiculo-dibujo, .ut-icono):is(.mapa-carga-vacio, .mapa-carga-sin-datos, .mapa-carga-mixto) { --luz: #94a3b8; --luz-oscura: #475569; }
 
 .mapa-cartel {
   position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 22;

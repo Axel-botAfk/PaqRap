@@ -57,6 +57,12 @@ const ESTADOS_PEDIDO = [['PLANIFICADO', 'Planificados'], ['EN_RUTA', 'En ruta'],
 
 const limitar = (valor, minimo, maximo) => Math.max(minimo, Math.min(maximo, valor));
 
+/** Fecha arriba y hora debajo: el reloj queda angosto y la hora, que es lo que cambia, resalta. */
+function FechaYHora({ texto }) {
+  const [dia, horaDelDia] = String(texto).split(' ');
+  return <b className="reloj-fecha-hora">{dia}{horaDelDia && <strong>{horaDelDia}</strong>}</b>;
+}
+
 export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSeleccionada,
   rutasEnvioSeleccionadas = LISTA_VACIA, mapaDatos,
   inventario, instante, fotogramas, indiceFotograma, alCambiarFotograma, reproduciendo,
@@ -661,24 +667,19 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     resumen={`SIM ${ejecucion && instante ? fechaReloj(instante) : '—'}`}>
     <div className="mapa-relojes" role="group" aria-label="Relojes de la operación">
       <time className="reloj-compacto" dateTime={ahoraReal ? new Date(ahoraReal).toISOString() : undefined}>
-        <span>REAL</span><b>{ahoraReal ? fechaReloj(new Date(ahoraReal)) : '—'}</b>
+        <span>REAL</span><FechaYHora texto={ahoraReal ? fechaReloj(new Date(ahoraReal)) : '—'} />
+        <small title="Tiempo real transcurrido">lleva {ejecucion ? duracion(transcurridoMs) : '—'}</small>
       </time>
       <time className="reloj-compacto reloj-simulado" dateTime={ejecucion ? instante || undefined : undefined}>
-        <span>SIM</span><b>{ejecucion && instante ? fechaReloj(instante) : '—'}</b>
+        <span>SIM</span><FechaYHora texto={ejecucion && instante ? fechaReloj(instante) : '—'} />
+        <small title="Tiempo simulado transcurrido">lleva {ejecucion && instante
+          ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</small>
       </time>
-      <div className="reloj-compacto reloj-duracion">
-        <span>Tiempo simulado transcurrido</span>
-        <b>{ejecucion && instante ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</b>
-      </div>
-      <div className="reloj-compacto reloj-duracion">
-        <span>Tiempo real transcurrido</span>
-        <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
-      </div>
       {pausaComida && <span className={`refrigerio-indicador ${enRefrigerio ? 'refrigerio-activo' : ''}`}
         role="status" title="Horario del motor, según el reloj simulado. Las unidades operativas no avanzan durante el refrigerio.">
         <span aria-hidden="true">☕</span>
         {enRefrigerio ? `Refrigerio hasta ${fechaReloj(aIso(pausaComida.hasta)).split(' ').at(-1)}`
-          : `Próximo refrigerio ${fechaReloj(aIso(pausaComida.desde)).split(' ').at(-1)}`}
+          : `Refrigerio ${fechaReloj(aIso(pausaComida.desde)).split(' ').at(-1)}`}
         </span>}
     </div>
   </PanelFlotante>;

@@ -18,11 +18,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Altas individuales: se suman a la fuente base, sin reemplazar ventas ni escribir SQL. */
+/**
+ * Altas individuales, sin reemplazar ventas ni escribir SQL.
+ *
+ * Hay dos clases de altas. Las que se registran sin corrida quedan para las corridas que se
+ * creen después: se suman a la fuente base. Las que se registran dentro de una corrida en curso
+ * —con el formulario o subiendo un archivo, en una simulación o en la operación día a día— son
+ * de esa corrida y de ninguna otra. Antes se guardaban igual que las primeras, y un archivo de
+ * prueba subido a la operación día a día (con la recepción llevada a la hora actual) aparecía
+ * después dentro de cualquier simulación de ese mes.
+ */
 @Service
 final class PedidosManuales {
     private final Path carpeta;
     private final Map<String, Pedido> pedidos = new LinkedHashMap<>();
+    /** Pedido → corrida en la que se registró. Los que no figuran son para corridas nuevas. */
+    private final Map<String, UUID> corridaDe = new java.util.HashMap<>();
 
     PedidosManuales(@Value("${paqrap.upload-dir:}") String ruta) {
         carpeta = ruta == null || ruta.isBlank() ? null : Path.of(ruta).toAbsolutePath().normalize();
@@ -65,10 +76,9 @@ final class PedidosManuales {
             throw new ApiException(HttpStatus.CONFLICT, "LIMITE_PEDIDOS", "Se alcanzó el límite de altas del mes.");
         }
         mes.add(pedido);
+        if (solicitud.ejecucionId() != null) corridaDe.put(pedido.getId(), solicitud.ejecucionId());
         if (carpeta != null) {
-            String texto = mes.stream().map(p -> p.getId() + "\t" + LectorVentas.aRegistro(p))
-                    .collect(java.util.stream.Collectors.joining("\n"));
-            ArchivosDePedidos.escribir(carpeta, archivo(YearMonth.from(pedido.getFechaRegistro())), texto);
+            ArchivosDePedidos.escribir(carpeta, archivo(YearMonth.from(pedido.getFechaRegistro())), texto(mes));
         }
         pedidos.put(pedido.getId(), pedido);
         return pedido;
@@ -90,6 +100,7 @@ final class PedidosManuales {
                     : nuevos.get(pedido.getId());
             if (anterior != null) { resultado.add(anterior); continue; }
             nuevos.put(pedido.getId(), pedido);
+            if (solicitud.ejecucionId() != null) corridaDe.put(pedido.getId(), solicitud.ejecucionId());
             resultado.add(pedido);
         }
         var porMes = new java.util.TreeMap<YearMonth, List<Pedido>>();
@@ -103,9 +114,7 @@ final class PedidosManuales {
                 throw new ApiException(HttpStatus.CONFLICT, "LIMITE_PEDIDOS", "Se alcanzó el límite de altas del mes.");
             }
             if (carpeta != null) {
-                String texto = todos.stream().map(p -> p.getId() + "\t" + LectorVentas.aRegistro(p))
-                        .collect(java.util.stream.Collectors.joining("\n"));
-                ArchivosDePedidos.escribir(carpeta, archivo(mes.getKey()), texto);
+                ArchivosDePedidos.escribir(carpeta, archivo(mes.getKey()), texto(todos));
             }
         }
         nuevos.values().forEach(p -> pedidos.put(p.getId(), p));
@@ -113,6 +122,27 @@ final class PedidosManuales {
     }
 
     synchronized List<Pedido> todos() { return List.copyOf(pedidos.values()); }
+
+    /** Las altas que entran a una corrida nueva: las registradas fuera de toda corrida. */
+    synchronized List<Pedido> paraCorridasNuevas() {
+        return pedidos.values().stream().filter(p -> !corridaDe.containsKey(p.getId())).toList();
+    }
+
+    /** Altas del mes que entran a una corrida nueva, en orden de recepción. */
+    synchronized List<Pedido> paraCorridasNuevasDelMes(YearMonth mes) {
+        return delMes(mes).stream().filter(p -> !corridaDe.containsKey(p.getId())).toList();
+    }
+
+    /**
+     * Línea de archivo de cada alta: identificador, registro y, si se registró dentro de una
+     * corrida, el identificador de esa corrida. Así un reinicio no las devuelve al conjunto que
+     * reciben las corridas nuevas.
+     */
+    private String texto(List<Pedido> lista) {
+        return lista.stream().map(p -> p.getId() + "\t" + LectorVentas.aRegistro(p)
+                        + (corridaDe.containsKey(p.getId()) ? "\t" + corridaDe.get(p.getId()) : ""))
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
 
     /** Quita todas las altas individuales (memoria y archivos); devuelve cuántas había. */
     synchronized int vaciar() {
@@ -129,6 +159,7 @@ final class PedidosManuales {
         }
         int quitados = pedidos.size();
         pedidos.clear();
+        corridaDe.clear();
         return quitados;
     }
 
@@ -154,8 +185,8 @@ final class PedidosManuales {
                 YearMonth mes = DatosService.parsearPeriodo(archivo.getFileName().toString().substring(8, 14));
                 for (String linea : Files.readAllLines(archivo, StandardCharsets.UTF_8)) {
                     if (linea.isBlank()) continue;
-                    String[] campos = linea.split("\t", 2);
-                    if (campos.length != 2 || !campos[0].startsWith("MAN-")) throw new IllegalArgumentException();
+                    String[] campos = linea.split("\t", 3);
+                    if (campos.length < 2 || !campos[0].startsWith("MAN-")) throw new IllegalArgumentException();
                     var v = CargasDePedidos.validar(campos[1], mes);
                     if (v.pedidos().size() != 1 || !v.errores().isEmpty()) throw new IllegalArgumentException();
                     Pedido p = v.pedidos().get(0);
@@ -163,6 +194,7 @@ final class PedidosManuales {
                             p.getClienteId(), new ApiModels.NodoPedidoRequest(p.getDestino().x(), p.getDestino().y()), p.getCantidad(), p.getHorasPlazo(),
                             p.getFechaRegistro(), null));
                     pedidos.put(restaurado.getId(), restaurado);
+                    if (campos.length == 3) corridaDe.put(restaurado.getId(), UUID.fromString(campos[2].trim()));
                 }
             }
         } catch (java.io.IOException | RuntimeException e) {

@@ -42,7 +42,7 @@ export default function PanelAlmacenes({ inventario, mapaDatos, rutas, estadosPe
 
   return <div className="panel-inventario">
     <label htmlFor="alm-consulta">Consultar envíos por almacén</label>
-    <div className="alm-consulta-control"><IconoUI nombre="camion" size={15} />
+    <div className="alm-consulta-control"><IconoUI nombre="auto" size={15} />
     <select id="alm-consulta" className="input" value={consulta}
       onChange={e => { setConsulta(e.target.value); setAbierto(null); setPedidoAbierto(null);
         alSeleccionarEnvio(null); }}>

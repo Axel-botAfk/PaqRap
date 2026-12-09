@@ -114,7 +114,7 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
             cada pedido (planificado, en ruta, entregado).</p>}
         <div className="kpis">
           <div className="kpi" style={{ '--k': 'var(--navy)' }}><span>CONOCIDOS HASTA ESTE INSTANTE</span><b>{numero(filas.length)}</b><IconoUI nombre="caja" className="kpi-icono" size={32} /></div>
-          <div className="kpi" style={{ '--k': 'var(--success)' }}><span>ENTREGADOS HASTA ESTE INSTANTE</span><b>{numero(cuenta('ENTREGADO'))}</b><IconoUI nombre="camion" className="kpi-icono" size={32} /></div>
+          <div className="kpi" style={{ '--k': 'var(--success)' }}><span>ENTREGADOS HASTA ESTE INSTANTE</span><b>{numero(cuenta('ENTREGADO'))}</b><IconoUI nombre="auto" className="kpi-icono" size={32} /></div>
           <div className="kpi" style={{ '--k': 'var(--warning)' }}><span>EN RUTA</span><b>{numero(cuenta('EN_RUTA'))}</b><IconoUI nombre="enviar" className="kpi-icono" size={32} /></div>
           <div className="kpi" style={{ '--k': 'var(--brand-red)' }}><span>SIN ASIGNAR</span><b>{numero(cuenta('NO_ASIGNADO'))}</b><IconoUI nombre="persona" className="kpi-icono" size={32} /></div>
         </div>

@@ -85,7 +85,7 @@ export default function HojaFlota({ almacenes = [] }) {
   return <section className="sheet-contenido">
     <div className="kpis">
       <div className="kpi" style={{ '--k': 'var(--navy)' }}><span>UNIDADES REGISTRADAS</span>
-        <b>{numero(flota.unidades.length)}</b><IconoUI nombre="camion" className="kpi-icono" size={32} /></div>
+        <b>{numero(flota.unidades.length)}</b><IconoUI nombre="auto" className="kpi-icono" size={32} /></div>
       <div className="kpi" style={{ '--k': 'var(--success)' }}><span>ACTIVAS PARA NUEVAS CORRIDAS</span>
         <b>{numero(activas)}</b><IconoUI nombre="reproducir" className="kpi-icono" size={32} /></div>
       <div className="kpi" style={{ '--k': 'var(--warning)' }}><span>FUERA DE SERVICIO</span>

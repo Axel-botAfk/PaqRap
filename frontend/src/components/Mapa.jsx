@@ -30,7 +30,7 @@ const ZOOM_MIN = 1;
 const ZOOM_MAX = 8;
 const DURACION_ZOOM_MS = 250;
 
-const TIPOS_FLOTA = [['AUTO', 'Auto'], ['MOTO', 'Moto'], ['BICICLETA', 'Bicicleta'], ['CAMION', 'Camión']];
+const TIPOS_FLOTA = [['AUTO', 'Auto'], ['MOTO', 'Moto'], ['BICICLETA', 'Bicicleta']];
 const TIPOS_CON_GIRO = new Set(['AUTO', 'MOTO', 'BICICLETA']);
 const TIPOS_CENITALES = new Set(['AUTO', 'MOTO', 'BICICLETA']);
 /**
@@ -1093,7 +1093,7 @@ function DibujoAlmacen({ tipo, nivel = null, leyenda = false }) {
 }
 
 const ETIQUETA_TIPO = {
-  AUTO: 'Auto', MOTO: 'Moto', BICICLETA: 'Bicicleta', CAMION: 'Camión'
+  AUTO: 'Auto', MOTO: 'Moto', BICICLETA: 'Bicicleta'
 };
 
 const ETIQUETA_ESTADO = {

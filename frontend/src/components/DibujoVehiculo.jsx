@@ -5,7 +5,6 @@ const PROPIOS = {
   AUTO: { cuerpo: '#1565C0', oscuro: '#0D47A1', techo: '#BBD9F5' },
   MOTO: { cuerpo: '#7C3AED', oscuro: '#4C1D95', caja: '#64748B' },
   BICICLETA: { cuadro: '#6366F1' },
-  CAMION: { cuerpo: '#ede5f5', oscuro: '#754d98' },
   OTRO: { oscuro: '#0b3644' }
 };
 
@@ -64,11 +63,6 @@ export default function DibujoVehiculo({ tipo, semaforo = false }) {
         <path d="M13 10.6v2.2" fill="none" stroke="#26354F" strokeWidth="1.4" />
         <circle cx="18" cy="23" r="1.7" fill="#FFFFFF" stroke="#26354F" strokeWidth="1" />
         <path d="m18 23 2 2.5h2M18 23l-2-2.5h-2" fill="none" stroke="#26354F" strokeWidth="1" />
-      </g>;
-    case 'CAMION':
-      return <g fill="none" stroke={c.oscuro} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 10h17v12H3zM20 14h5l4 5v3h-9z" fill={c.cuerpo} />
-        <circle cx="9" cy="23" r="2.2" fill={c.oscuro} /><circle cx="24" cy="23" r="2.2" fill={c.oscuro} />
       </g>;
     default:
       return <g fill="none" stroke={c.oscuro} strokeWidth="2.4"><rect x="8" y="8" width="16" height="16" rx="3" /><path d="M16 11v7m0 3v1" /></g>;

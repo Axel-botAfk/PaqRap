@@ -24,7 +24,7 @@ import { encuadreCiudad as encuadre, VISTA_CIUDAD } from '../vistaMapa.js';
 
 const LISTA_VACIA = [];
 
-// La retícula de 70 × 50 km se dibuja a 10 unidades por km.
+// La retícula (70 × 50 km en el caso) se dibuja a 10 unidades por km.
 const LIENZO_ANCHO = ANCHO * 10;
 const LIENZO_ALTO = ALTO * 10;
 const ZOOM_MIN = 1;
@@ -685,7 +685,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <span>Tiempo real transcurrido</span>
         <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
       </div>
-      <span className="mapa-dimensiones">70 × 50 km · retícula de 1 km</span>
+      <span className="mapa-dimensiones">{ANCHO} × {ALTO} km · retícula de 1 km</span>
       {pausaComida && <span className={`refrigerio-indicador ${enRefrigerio ? 'refrigerio-activo' : ''}`}
         role="status" title="Horario del motor, según el reloj simulado. Las unidades operativas no avanzan durante el refrigerio.">
         <span aria-hidden="true">☕</span>

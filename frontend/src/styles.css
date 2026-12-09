@@ -1943,3 +1943,22 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .zona-peligro > header h2 { color: var(--brand-red, #e3262a); }
 .btn-peligro { background: var(--brand-red, #e3262a); border-color: var(--brand-red, #e3262a); }
 .btn-peligro:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ── Parámetros del sistema (hoja aparte del mapa) ───────────────────────────────── */
+.parametros-rejilla { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; }
+.parametros-rejilla .parametros-averias { grid-column: 1 / -1; }
+.parametros-aviso { display: flex; align-items: flex-start; gap: 9px; margin: 0 0 14px; padding: 10px 13px; border-radius: 9px;
+  background: var(--surface-secondary, #f4f6fa); color: var(--blue-ui, #1f3a5f); font-size: 12px; line-height: 1.5; }
+.parametros-aviso svg { flex: none; margin-top: 1px; }
+.parametros-aviso span { min-width: 0; }
+.parametros .card > header h2 { display: inline-flex; align-items: center; gap: 7px; }
+.parametros .panel-umbrales { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 16px; }
+.parametros .panel-umbrales .acciones { grid-column: 1 / -1; }
+.parametros .panel-umbrales .acciones .btn-primary { flex: 1 1 auto; }
+.parametros-tipos { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); margin-top: 8px; }
+.parametros-tipo { padding: 14px; border: 1px solid var(--line, #e3dfdd); border-radius: 10px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.parametros-tipo h3 { margin: 0; font: 800 12.5px Archivo; color: var(--ink, #201e1d); }
+.parametros-tipo .nota { margin: 0 0 4px; }
+.parametros-check { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 10px; font-size: 12px; line-height: 1.4; }
+.parametros-check input { margin-top: 2px; accent-color: var(--red, #d6001c); }
+.parametros .acciones .btn-primary { flex: 1 1 auto; }

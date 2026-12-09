@@ -5,8 +5,8 @@ import IconoUI from '../components/IconoUI.jsx';
 /**
  * Opción del sistema para los cortes del semáforo (B06).
  *
- * Antes vivían como literales en `carga.js` y `stock.js`. Aquí se editan y quedan guardados en
- * este navegador; el mapa, el panel de unidades, el inventario y los indicadores globales usan
+ * Antes vivían como literales en `carga.js` y `stock.js`. Aquí se editan (la hoja Parámetros los
+ * guarda en la base, o en este navegador si el servidor no usa base de datos); el mapa, el panel de unidades, el inventario y los indicadores globales usan
  * los mismos valores, de modo que todos los semáforos de la pantalla cambian a la vez.
  *
  * El formulario no acepta un corte bajo por encima del alto: eso dejaría el semáforo sin banda
@@ -38,7 +38,7 @@ export default function PanelUmbrales({ umbrales, alGuardar, alRestablecer }) {
       setAviso('El corte bajo tiene que ser menor que el alto. No se guardó nada.');
       return;
     }
-    setAviso('Umbrales guardados; todos los semáforos de la pantalla ya los usan.');
+    setAviso('');
     alGuardar(normalizados);
   }
 
@@ -59,6 +59,7 @@ export default function PanelUmbrales({ umbrales, alGuardar, alRestablecer }) {
       <p className="nota">{ayuda}</p>
     </div>)}
 
+    {aviso && <p className="nota nota-aviso" role="alert">{aviso}</p>}
     <div className="acciones">
       <button className="btn btn-primary" type="submit">Guardar umbrales</button>
       <button className="btn" type="button" disabled={porOmision}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api.js';
+import { ANCHO, ALTO } from '../mapa.js';
 import { numero, decimal, tipoVehiculo } from '../formato.js';
 import IconoUI from '../components/IconoUI.jsx';
 import DibujoVehiculo from '../components/DibujoVehiculo.jsx';
@@ -144,11 +145,11 @@ export default function HojaFlota({ almacenes = [] }) {
               {almacenes.map(a => <option key={a.id} value={a.id}>{a.id} ({a.ubicacion.x}, {a.ubicacion.y})</option>)}
             </select></div>
           <div className="row">
-            <div className="field"><label htmlFor="fn-x">Nodo X (0 a 70)</label>
-              <input id="fn-x" className="input" type="number" min="0" max="70" step="1" value={nueva.x}
+            <div className="field"><label htmlFor="fn-x">Nodo X (0 a {ANCHO})</label>
+              <input id="fn-x" className="input" type="number" min="0" max={ANCHO} step="1" value={nueva.x}
                 placeholder="Central" onChange={e => setNueva({ ...nueva, x: e.target.value })} /></div>
-            <div className="field"><label htmlFor="fn-y">Nodo Y (0 a 50)</label>
-              <input id="fn-y" className="input" type="number" min="0" max="50" step="1" value={nueva.y}
+            <div className="field"><label htmlFor="fn-y">Nodo Y (0 a {ALTO})</label>
+              <input id="fn-y" className="input" type="number" min="0" max={ALTO} step="1" value={nueva.y}
                 placeholder="Central" onChange={e => setNueva({ ...nueva, y: e.target.value })} /></div>
           </div>
           <button className="btn btn-primary btn-block" type="submit" disabled={ocupado}>Agregar unidad</button>
@@ -172,9 +173,9 @@ export default function HojaFlota({ almacenes = [] }) {
             <td>{tipoVehiculo(unidad.tipo)}</td>
             <td>{edicion?.id === unidad.id
               ? <form className="flota-ubicacion" onSubmit={guardarUbicacion}>
-                <input className="input" type="number" min="0" max="70" aria-label={`Nodo X de ${unidad.id}`}
+                <input className="input" type="number" min="0" max={ANCHO} aria-label={`Nodo X de ${unidad.id}`}
                   value={edicion.x} onChange={e => setEdicion({ ...edicion, x: e.target.value })} />
-                <input className="input" type="number" min="0" max="50" aria-label={`Nodo Y de ${unidad.id}`}
+                <input className="input" type="number" min="0" max={ALTO} aria-label={`Nodo Y de ${unidad.id}`}
                   value={edicion.y} onChange={e => setEdicion({ ...edicion, y: e.target.value })} />
                 <select className="input" value="" aria-label="Ubicar en un almacén"
                   onChange={e => enAlmacen(e.target.value, (x, y) => setEdicion({ ...edicion, x, y }))}>

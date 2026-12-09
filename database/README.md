@@ -163,3 +163,22 @@ Cada carga es una transacción. Un mes de ventas se guarda siempre como `ventas.
 bloqueos como `bloqueo.AAMM.txt`: cargar de nuevo el mismo mes lo reemplaza. «Eliminar todo» deja
 la base sin pedidos, bloqueos ni resultados de corridas y conserva el esquema, `vehiculo`,
 `almacen`, `tipo_vehiculo` y las ubicaciones de los almacenes (equivale a `scripts_bd/limpiar_datos.sql`).
+
+## Parámetros del sistema (mapa, semáforo, averías)
+
+Lo que antes solo se cambiaba en el código vive ahora en tres tablas que crea
+[`parametros_sistema.sql`](parametros_sistema.sql) (idempotente; ejecutar con la cuenta `admin`,
+también concede a `paqrap_app` solo UPDATE sobre ellas):
+
+| Tabla | Qué guarda | Por defecto (el valor que ya usaba el sistema) |
+| --- | --- | --- |
+| `parametro_mapa` | Ancho y alto del mapa en km (una fila). | 70 × 50 |
+| `umbral_semaforo` | Cortes en % de `CARGA` (unidades) y `STOCK` (almacenes). | CARGA 40 / 70, STOCK 20 / 60 |
+| `tipo_averia` | Permanencia en el lugar (minutos), si pasa al almacén central y, en el tipo 3, días de taller y hora de reingreso. | T1 120 min sin central; T2 240 min con central; T3 240 min con central, 2 días, 15:00 |
+
+Cada fila trae su valor actual y su valor por defecto (`defecto_*`), así que «Restablecer» nunca
+pierde el original y nada cambia hasta que alguien edite. Se editan desde la pantalla **Parámetros**
+del menú (`GET/PUT /api/parametros`). El script también quita los CHECK `ck_ubicacion_x/y`
+(`x <= 70`, `y <= 50`): el límite lo aplica ahora la aplicación contra el mapa guardado, que no
+puede ser menor que las ubicaciones ya cargadas. En Docker se aplica solo al crear el volumen.
+

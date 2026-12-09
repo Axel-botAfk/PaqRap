@@ -19,10 +19,10 @@ function FondoUrbano() {
       width={MARCO_EXTERIOR.ancho} height={MARCO_EXTERIOR.alto}
       fill="none" stroke="#64748b" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     <g className="ciudad-coordenadas" fill="#475569" fontSize="8">
-      <text x="0" y={MARCO_EXTERIOR.y - 5}>(0, 50)</text>
-      <text x={LIENZO_ANCHO} y={MARCO_EXTERIOR.y - 5} textAnchor="end">(70, 50)</text>
+      <text x="0" y={MARCO_EXTERIOR.y - 5}>(0, {ALTO})</text>
+      <text x={LIENZO_ANCHO} y={MARCO_EXTERIOR.y - 5} textAnchor="end">({ANCHO}, {ALTO})</text>
       <text x="0" y={MARCO_EXTERIOR.y + MARCO_EXTERIOR.alto + 10}>(0, 0)</text>
-      <text x={LIENZO_ANCHO} y={MARCO_EXTERIOR.y + MARCO_EXTERIOR.alto + 10} textAnchor="end">(70, 0)</text>
+      <text x={LIENZO_ANCHO} y={MARCO_EXTERIOR.y + MARCO_EXTERIOR.alto + 10} textAnchor="end">({ANCHO}, 0)</text>
     </g>
   </g>;
 }

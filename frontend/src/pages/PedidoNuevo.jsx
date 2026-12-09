@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { numero, fecha } from '../formato.js';
 import { comprobaciones, hayErrores, aRegistro, solicitudPedido, recepcionParaCorrida, PLAZOS } from '../pedidos.js';
 import { api } from '../services/api.js';
+import { ANCHO, ALTO } from '../mapa.js';
 
 const NIVEL = { ok: ['CORRECTO', 'v'], aviso: ['AVISO', 'a'], error: ['ERROR', 'r'] };
 
@@ -90,10 +91,10 @@ export default function PedidoNuevo({ almacenes = [], ejecucion, operacion = nul
 
         <div className="row">
           <div className="field"><label htmlFor="p-x">Nodo X</label>
-            <input id="p-x" className="input" type="number" min="0" max="70" value={borrador.x}
+            <input id="p-x" className="input" type="number" min="0" max={ANCHO} value={borrador.x}
               onChange={e => campo('x', e.target.value)} /></div>
           <div className="field"><label htmlFor="p-y">Nodo Y</label>
-            <input id="p-y" className="input" type="number" min="0" max="50" value={borrador.y}
+            <input id="p-y" className="input" type="number" min="0" max={ALTO} value={borrador.y}
               onChange={e => campo('y', e.target.value)} /></div>
         </div>
 

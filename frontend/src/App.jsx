@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, esFinal, urlWebSocket } from './services/api.js';
 import { corridaRecuperable, unicaCorridaActiva, decidirCorrida, esActiva } from './conexionCorridas.js';
 import { planVigenteEn, estadosDePedido, vehiculosObservadosEn } from './mapa.js';
@@ -18,10 +18,12 @@ import { controlesDeCorrida } from './controlesCorrida.js';
 import HojaPedidos from './pages/HojaPedidos.jsx';
 import HojaAverias from './pages/HojaAverias.jsx';
 import HojaFlota from './pages/HojaFlota.jsx';
+import PanelParametros from './pages/PanelParametros.jsx';
 import ReportePlan from './pages/ReportePlan.jsx';
 import { inventarioEn } from './stock.js';
 import { enviosEn, rutasDeEnvioEnMapa } from './envios.js';
-import { leerUmbrales, guardarUmbrales, olvidarUmbrales } from './umbrales.js';
+import { guardarUmbrales, olvidarUmbrales } from './umbrales.js';
+import { parametrosPrecargados, umbralesIniciales, umbralesDeServidor, aplicarAverias } from './parametros.js';
 
 const CLAVE_EJECUCION = 'paqrap.ejecucion';
 const CLAVE_POR_VISTA = vista => `${CLAVE_EJECUCION}.${vista}`;
@@ -116,9 +118,16 @@ export default function App() {
   // Unidad resaltada: la comparten el panel de unidades y el mapa, en los dos sentidos (F01).
   const [unidadSeleccionada, setUnidadSeleccionada] = useState(null);
   const [almacenSeleccionado, setAlmacenSeleccionado] = useState(null);
-  // Cortes del semáforo configurables (B06); se recuerdan en este navegador.
-  const [umbrales, setUmbrales] = useState(leerUmbrales);
+  // Cortes del semáforo configurables (B06): con base de datos son los del servidor (hoja
+  // Parámetros); sin ella se recuerdan en este navegador.
+  const [umbrales, setUmbrales] = useState(() => umbralesIniciales(parametrosPrecargados()));
   const [tipoAveria, setTipoAveria] = useState('TIPO_1');
+
+  /** Los parámetros guardados rigen de inmediato: semáforo en todas las pantallas y averías en el mapa. */
+  const alCambiarParametros = useCallback(parametros => {
+    aplicarAverias(parametros);
+    if (parametros.editable) setUmbrales(umbralesDeServidor(parametros.semaforo));
+  }, []);
   // Reporte de la última planificación estable (G08 a G10): se abre solo al finalizar.
   const [reporteAbierto, setReporteAbierto] = useState(false);
   // Latencia desde «Iniciar» medida en este navegador (C03 y C04).
@@ -992,8 +1001,6 @@ export default function App() {
           unidadSeleccionada={unidadSeleccionada} alSeleccionarUnidad={setUnidadSeleccionada}
           almacenSeleccionado={almacenSeleccionado} alSeleccionarAlmacen={setAlmacenSeleccionado}
           umbrales={umbrales} estadosPedido={estadosPedido}
-          alGuardarUmbrales={valores => setUmbrales(guardarUmbrales(valores))}
-          alRestablecerUmbrales={() => setUmbrales(olvidarUmbrales())}
           alVerReporte={() => setReporteAbierto(true)}
           medicionInicio={medicionInicio?.id === id ? medicionInicio : null}
           indicadoresPedidos={indicadoresPedidos} pedidosDelInstante={pedidosDelInstante}
@@ -1020,6 +1027,11 @@ export default function App() {
     </div>}
     {vista === 'flota' && <div className="sheet sheet-flota">
       <HojaFlota almacenes={mapaVista?.almacenes || LISTA_VACIA} />
+    </div>}
+    {vista === 'parametros' && <div className="sheet sheet-parametros">
+      <PanelParametros alCambiar={alCambiarParametros} umbralesLocales={umbrales}
+        alGuardarUmbralesLocales={valores => setUmbrales(guardarUmbrales(valores))}
+        alRestablecerUmbralesLocales={() => setUmbrales(olvidarUmbrales())} />
     </div>}
   </div>;
 }

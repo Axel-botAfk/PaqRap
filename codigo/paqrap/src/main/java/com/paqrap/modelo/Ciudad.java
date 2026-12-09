@@ -12,11 +12,36 @@ package com.paqrap.modelo;
  * los nodos 0..70.
  */
 public final class Ciudad {
-    public static final int ANCHO_KM = 70;
-    public static final int ALTO_KM = 50;
+    /** Dimensiones del caso; son los valores por defecto del parámetro editable del mapa. */
+    public static final int ANCHO_POR_DEFECTO_KM = 70;
+    public static final int ALTO_POR_DEFECTO_KM = 50;
+    /** Tope físico: las coordenadas de la base son TINYINT sin signo. */
+    public static final int LADO_MAXIMO_KM = 255;
+
+    /**
+     * Dimensiones en uso. Valen lo del caso salvo que el arranque del backend las lea de la base
+     * (parámetro del mapa) y las deje en las propiedades del sistema {@code paqrap.mapa.ancho_km}
+     * y {@code paqrap.mapa.alto_km}. Se fijan una sola vez al cargar la clase: cambiar el mapa
+     * exige reiniciar el servidor, para que ninguna corrida vea dos retículas distintas.
+     */
+    public static final int ANCHO_KM = lado("paqrap.mapa.ancho_km", ANCHO_POR_DEFECTO_KM);
+    public static final int ALTO_KM = lado("paqrap.mapa.alto_km", ALTO_POR_DEFECTO_KM);
     public static final double KM_POR_ARISTA = 1.0;
 
     private Ciudad() {
+    }
+
+    private static int lado(String propiedad, int porDefecto) {
+        String texto = System.getProperty(propiedad);
+        if (texto == null || texto.isBlank()) return porDefecto;
+        try {
+            int valor = Integer.parseInt(texto.trim());
+            if (valor >= 1 && valor <= LADO_MAXIMO_KM) return valor;
+        } catch (NumberFormatException ignorada) {
+            // se informa abajo
+        }
+        throw new IllegalStateException("La propiedad " + propiedad + " debe ser un entero entre 1 y "
+                + LADO_MAXIMO_KM + " y vale «" + texto + "».");
     }
 
     public static boolean contiene(int x, int y) {

@@ -1,8 +1,11 @@
 import { pausasEntre, progresoSinPausas } from './refrigerio.js';
 import { aMs as msOperacion } from './reloj.js';
-// Retícula del caso: nodos 0..70 y 0..50, con aristas de 1 km y sin diagonales.
-export const ANCHO = 70;
-export const ALTO = 50;
+import { dimensionesIniciales } from './dimensionesMapa.js';
+// Retícula con aristas de 1 km y sin diagonales. El caso usa nodos 0..70 y 0..50; el tamaño real
+// es un parámetro del sistema (B01) que `main.jsx` consulta antes de cargar la aplicación.
+const dimensiones = dimensionesIniciales();
+export const ANCHO = dimensiones.ancho;
+export const ALTO = dimensiones.alto;
 /** Proyección de los nodos de la API al lienzo SVG (origen visual arriba a la izquierda). */
 export const xEnMapa = valor => Math.max(0, Math.min(ANCHO * 10, (valor ?? 0) * 10));
 export const yEnMapa = valor => Math.max(0, Math.min(ALTO * 10, (ALTO - (valor ?? 0)) * 10));

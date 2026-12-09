@@ -538,7 +538,7 @@ public final class Simulador {
                     entregasPorDia.merge(entregas.get(i).llegada().toLocalDate(), 1, Integer::sum);
                 }
 
-                partirLosQueNadiePudoTomar(plan, pendientes, unidades);
+                partirLosQueNadiePudoTomar(plan, pendientes, unidades, estado);
             }
 
             retornarUnidades(reloj, corte, unidades, inventario, cargaDeLaUnidad,
@@ -1037,22 +1037,40 @@ public final class Simulador {
      * que pide el pedido: así la primera mitad entra justa en la unidad más grande que quedaba y
      * el resto queda chico, que es el reparto que menos visitas genera.
      *
-     * Un pedido sin asignar por falta de tiempo y no de espacio no se toca: partirlo solo le
-     * sumaría otra hora de acondicionamiento y lo alejaría más de su plazo.
+     * Un pedido que sí cabe en alguna unidad pero quedó sin asignar (las que pueden llevarlo
+     * entero están ocupadas y no llegan a tiempo) se parte a la medida de las unidades que este
+     * plan dejó libres y que alcanzan a entregarla en plazo: la mayor de esas capacidades por
+     * debajo de lo que pide. Así una moto o una
+     * bicicleta desocupada puede llevarse una parte en lugar de mirar cómo vence el pedido. No
+     * suma acondicionamiento: solo la primera parte de un pedido paga esa hora. Cada corte parte
+     * una vez más, de modo que en pocos cortes las partes se ajustan a lo que hay libre.
      */
     private void partirLosQueNadiePudoTomar(
             Solucion plan,
             List<Pedido> pendientes,
-            Map<String, Vehiculo> unidades
+            Map<String, Vehiculo> unidades,
+            EstadoOperacion estado
     ) {
         if (!permiteEntregasParciales || plan.getPedidosNoAsignados().isEmpty()) {
             return;
         }
 
+        Set<String> conViajes = new HashSet<>();
+        for (Ruta ruta : plan.getRutas()) {
+            if (!ruta.estaVacia()) {
+                conViajes.add(ruta.getVehiculo().getId());
+            }
+        }
         int mayorCapacidad = 0;
+        // Una unidad libre por capacidad y esquina basta: las demás iguales darían lo mismo.
+        Map<String, Vehiculo> libres = new LinkedHashMap<>();
         for (Vehiculo unidad : unidades.values()) {
             if (unidad.getEstado().admiteAsignacion()) {
                 mayorCapacidad = Math.max(mayorCapacidad, unidad.getCapacidad());
+                if (!conViajes.contains(unidad.getId())) {
+                    libres.putIfAbsent(unidad.getCapacidad() + "@" + unidad.getUbicacion()
+                            + "@" + unidad.getVelocidadKmH(), unidad);
+                }
             }
         }
         if (mayorCapacidad == 0) {
@@ -1060,12 +1078,40 @@ public final class Simulador {
         }
 
         for (Pedido sinAsignar : plan.getPedidosNoAsignados()) {
-            if (sinAsignar.getCantidad() <= mayorCapacidad || !pendientes.contains(sinAsignar)) {
+            if (!pendientes.contains(sinAsignar)) {
+                continue;
+            }
+            int cantidad = sinAsignar.getCantidad();
+            int corte = 0;
+            if (cantidad > mayorCapacidad) {
+                corte = mayorCapacidad;
+            } else {
+                for (Vehiculo libre : libres.values()) {
+                    int capacidad = libre.getCapacidad();
+                    if (capacidad < cantidad && capacidad > corte
+                            && llegaATiempo(libre, sinAsignar.partirEn(capacidad).get(0), estado)) {
+                        corte = capacidad;
+                    }
+                }
+            }
+            if (corte == 0) {
                 continue;
             }
             pendientes.remove(sinAsignar);
-            pendientes.addAll(sinAsignar.partirEn(mayorCapacidad));
+            pendientes.addAll(sinAsignar.partirEn(corte));
         }
+    }
+
+    /** Si la unidad, saliendo ahora y cargando en algún almacén, entregaría esa parte en plazo. */
+    private boolean llegaATiempo(Vehiculo unidad, Pedido parte, EstadoOperacion estado) {
+        for (Almacen almacen : estado.getAlmacenes()) {
+            Ruta prueba = new Ruta("PRUEBA-" + unidad.getId(), almacen, unidad);
+            prueba.insertarPedido(0, parte);
+            if (evaluador.evaluarRuta(prueba, estado.getReloj()).factible()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

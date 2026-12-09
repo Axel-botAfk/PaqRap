@@ -200,6 +200,34 @@ class OperacionDiariaTest {
         assertEquals(Estado.EN_CURSO, servicio.consultar(id).estado(), "la operación sigue abierta");
     }
 
+    /** Las dos rondas de la prueba del curso: la segunda obliga a replanificar con plazo de 4 h. */
+    @Test
+    void enLaRondaUrgenteLasPartesSeAjustanALasMotosLibres() throws Exception {
+        UUID id = servicio.abrirOperacionDiaria().id();
+        esperar(() -> servicio.consultar(id).ritmo().ventana() >= 1);
+        StringBuilder ronda1 = new StringBuilder();
+        StringBuilder ronda2 = new StringBuilder();
+        int[] columnas = {69, 68, 67, 66, 65, 64, 63, 62};
+        for (int fila : new int[] {49, 47}) {
+            for (int i = 0; i < 8; i++) {
+                ronda1.append("01d08h01m:").append(columnas[i]).append(',').append(fila)
+                        .append(",c99").append(fila).append(i).append(",90,36\n");
+                ronda2.append("01d08h11m:").append(i + 1).append(',').append(fila)
+                        .append(",c98").append(fila).append(i).append(",70,4\n");
+            }
+        }
+        assertEquals(16, servicio.cargarPedidos(id, "ventas.203107.txt", ronda1.toString(), pedidos).registrados());
+        assertEquals(16, servicio.cargarPedidos(id, "ventas.203107.txt", ronda2.toString(), pedidos).registrados());
+        // Los autos no alcanzan solos la ronda urgente: sus partes se ajustan a las motos libres.
+        esperar(() -> todosLosPlanes(id).stream().anyMatch(p -> p.rutas().stream()
+                .filter(r -> r.vehiculoId().startsWith("TM"))
+                .anyMatch(r -> r.paradas().stream().anyMatch(x -> x.destino().x() <= 8))), 12_000);
+        var ultimo = servicio.consultar(id);
+        assertTrue(ultimo.rutas().stream().filter(r -> r.paradas().stream().anyMatch(x -> x.destino().x() <= 8))
+                .flatMap(r -> r.paradas().stream()).filter(x -> x.destino().x() <= 8)
+                .allMatch(x -> x.cantidad() <= 24), "ninguna parte supera la capacidad de un auto");
+    }
+
     private java.util.List<ApiModels.PlanVista> todosLosPlanes(UUID id) {
         var todos = new java.util.ArrayList<ApiModels.PlanVista>();
         long desde = 0;

@@ -139,7 +139,12 @@ export default function App() {
   const [medicionInicio, setMedicionInicio] = useState(null);
   const estadoPrevio = useRef(null);
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [ayudaAbierta, setAyudaAbierta] = useState(ayudaPendiente);
+  // Guía abierta: la de la sección, sola la primera vez que se entra; luego con el «?».
+  const [ayudaAbierta, setAyudaAbierta] = useState(null);
+  const seccionDelMapa = ES_MAPA(vista) ? seccionActiva(vista, escenario) : null;
+  useEffect(() => {
+    if (seccionDelMapa && ayudaPendiente(seccionDelMapa)) setAyudaAbierta(seccionDelMapa);
+  }, [seccionDelMapa]);
   const [rielAbierto, setRielAbierto] = useState(true);
   // Lugar de la cabecera donde el mapa pone sus controles, para no taparse con ellos.
   const [ranuraControles, setRanuraControles] = useState(null);
@@ -926,7 +931,7 @@ export default function App() {
   return <div className={`app ui-encuadrada ${menuAbierto ? '' : 'mini'} ${enMapa ? 'mapview' : ''} ${vista === 'operacion' ? 'vista-operacion' : ''} ${enMapa && rielAbierto ? 'con-riel' : ''}`}>
     <BarraSuperior titulo={TITULOS_SECCION[seccionActiva(vista, escenario)]} menuAbierto={menuAbierto} ejecucion={ejecucion}
       alAlternarMenu={() => setMenuAbierto(!menuAbierto)} enMapa={enMapa}
-      alAyuda={() => setAyudaAbierta(true)}
+      alAyuda={() => setAyudaAbierta(seccionActiva(vista, escenario))}
       alRanuraControles={setRanuraControles} />
 
     <BarraLateral vista={vista} escenario={escenario} alCambiar={cambiarSeccion} />
@@ -1012,7 +1017,7 @@ export default function App() {
           medicionInicio={medicionInicio?.id === id ? medicionInicio : null}
           pedidosDelInstante={pedidosDelInstante} />
       </Riel>
-      {ayudaAbierta && <AyudaInicial alCerrar={() => setAyudaAbierta(false)} />}
+      {ayudaAbierta && <AyudaInicial key={ayudaAbierta} guia={ayudaAbierta} alCerrar={() => setAyudaAbierta(null)} />}
       {reporteAbierto && ejecucion && <ReportePlan ejecucion={ejecucion} planes={planes}
         alCerrar={() => setReporteAbierto(false)} />}
     </div>}

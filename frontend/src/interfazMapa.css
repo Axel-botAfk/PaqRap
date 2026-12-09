@@ -287,3 +287,16 @@
 .ayuda-inicial li > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
   background: var(--action-red, #f40724); color: #fff; font: 800 11px Archivo, sans-serif; }
 .ayuda-inicial .btn { display: block; margin-left: auto; }
+.ayuda-inicial { width: min(500px, calc(100vw - 32px)); }
+.ayuda-inicial h2 { margin-bottom: 10px; }
+.ayuda-guias { display: flex; gap: 4px; margin-bottom: 10px; padding: 3px; border-radius: 10px; background: #f1f5f9; }
+.ayuda-guias button { flex: 1; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: #475569;
+  font: 700 11.5px Archivo, sans-serif; white-space: nowrap; cursor: pointer; }
+.ayuda-guias button[aria-selected="true"] { background: #fff; color: var(--action-red, #f40724); box-shadow: 0 1px 3px #071b5622; }
+.ayuda-resumen { margin: 0 0 14px; color: #475569; font-size: 12.5px; line-height: 1.4; }
+.ayuda-inicial li p { margin: 0; }
+.ayuda-inicial li b { color: #182944; }
+.ayuda-inicial footer { display: flex; align-items: center; gap: 12px; }
+.ayuda-inicial footer small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: #64748b; font-size: 11px; }
+.ayuda-luz { display: inline-block; width: 9px; height: 9px; margin-left: 4px; border-radius: 50%; background: var(--luz); }
+.ayuda-inicial footer .btn { flex: none; margin-left: auto; }

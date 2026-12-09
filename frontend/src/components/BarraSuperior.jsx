@@ -15,7 +15,7 @@ export default function BarraSuperior({ titulo, menuAbierto, alAlternarMenu, eje
     <h1>{titulo}</h1>
     {enMapa && <div className="top-controles" ref={alRanuraControles} />}
     {enMapa && estadoOperacion}
-    {enMapa && alAyuda && <button type="button" className="ayuda-boton" onClick={alAyuda}
+    {alAyuda && <button type="button" className="ayuda-boton" onClick={alAyuda}
       aria-label="Cómo funciona" title="Cómo funciona">?</button>}
     <span className={`estado-ejecucion ${ejecucion?.estado || ''}`}>
       {ejecucion ? ETIQUETAS[ejecucion.estado] : 'Sin corrida'}

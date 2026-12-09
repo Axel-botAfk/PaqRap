@@ -21,6 +21,7 @@ services:
       - ./database/seed_ampliacion.sql:/docker-entrypoint-initdb.d/04b-seed-ampliacion.sql:ro
       - ./database/docker/05-app-readonly.sql:/docker-entrypoint-initdb.d/05-app-readonly.sql:ro
       - ./database/permisos_carga.sql:/docker-entrypoint-initdb.d/06-permisos-carga.sql:ro
+      - ./database/parametros_sistema.sql:/docker-entrypoint-initdb.d/07-parametros-sistema.sql:ro
     healthcheck:
       test:
         - CMD-SHELL

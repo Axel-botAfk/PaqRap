@@ -451,7 +451,7 @@ public final class Simulador {
                 corte = proximoCorte(reloj, fin, porLlegar);
                 for (Averia averia : averiadas.values()) {
                     for (LocalDateTime limite : List.of(averia.instante().plus(
-                            averia.tipo().permanenciaEnElLugar()), averia.reingreso())) {
+                            averia.permanenciaEnElLugar()), averia.reingreso())) {
                         if (limite.isAfter(reloj) && limite.isBefore(corte)) corte = limite;
                     }
                 }
@@ -1173,8 +1173,8 @@ public final class Simulador {
     private void trasladarAveriadas(LocalDateTime reloj, Map<String, Vehiculo> unidades,
             Map<String, CargaEnAlmacen> cargas, Map<String, Averia> averiadas) {
         for (Averia averia : averiadas.values()) {
-            if (!averia.tipo().regresaAlCentral() || reloj.isBefore(
-                    averia.instante().plus(averia.tipo().permanenciaEnElLugar()))) continue;
+            if (!averia.regresaAlCentral() || reloj.isBefore(
+                    averia.instante().plus(averia.permanenciaEnElLugar()))) continue;
             Vehiculo unidad = unidades.get(averia.unidadId());
             unidades.put(unidad.getId(), unidad.con(EstadoVehiculo.AVERIADO)
                     .tras(almacenes.get(0).getUbicacion(), averia.reingreso(), 0));

@@ -84,6 +84,20 @@ export const api = {
   baseVaciar: (confirmacion, incluirMantenimiento) => solicitud('/api/base/vaciar', {
     method: 'POST', headers: JSON_CUERPO, body: JSON.stringify({ confirmacion, incluirMantenimiento })
   }),
+  // Parámetros del sistema: mapa, semáforo y averías (editables solo con el perfil mysql).
+  parametros: () => solicitud('/api/parametros'),
+  guardarMapa: (anchoKm, altoKm) => solicitud('/api/parametros/mapa', {
+    method: 'PUT', headers: JSON_CUERPO, body: JSON.stringify({ anchoKm, altoKm })
+  }),
+  guardarSemaforo: (tipo, corteBajo, corteAlto) => solicitud(
+    `/api/parametros/semaforo/${encodeURIComponent(tipo)}`, {
+      method: 'PUT', headers: JSON_CUERPO, body: JSON.stringify({ corteBajo, corteAlto })
+    }),
+  guardarAveria: (codigo, datos) => solicitud(`/api/parametros/averias/${encodeURIComponent(codigo)}`, {
+    method: 'PUT', headers: JSON_CUERPO, body: JSON.stringify(datos)
+  }),
+  restablecerParametros: (que) => solicitud(
+    `/api/parametros/restablecer?que=${encodeURIComponent(que)}`, { method: 'POST' }),
   flota: () => solicitud('/api/flota'),
   actualizarTipoFlota: (tipo, datos) => solicitud(`/api/flota/tipos/${encodeURIComponent(tipo)}`, {
     method: 'PUT', headers: JSON_CUERPO, body: JSON.stringify(datos)

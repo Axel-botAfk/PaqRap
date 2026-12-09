@@ -9,7 +9,8 @@ export const SECCIONES = [
   ['colapso', 'Colapso logístico', 'campana'],
   ['pedidos', 'Pedidos', 'pedidos'],
   ['flota', 'Mantenimiento de la flota', 'camion'],
-  ['averias', 'Averías de la flota', 'averias']
+  ['averias', 'Averías de la flota', 'averias'],
+  ['parametros', 'Parámetros', 'ajustes']
 ];
 
 /** Escenario de simulación que abre cada entrada del menú. */

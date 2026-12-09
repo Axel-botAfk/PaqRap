@@ -42,6 +42,11 @@ resultados **todavía no** se persisten.
 | `POST /api/base/bloqueos?periodo=aaaamm&nombre=...` | Solo perfil `mysql`. Valida el TXT y guarda el mes en `bloqueo` y `bloqueo_vertice`. |
 | `DELETE /api/base/archivos/{id}` | Solo perfil `mysql`. Elimina un archivo guardado y sus pedidos o bloqueos. |
 | `POST /api/base/vaciar` | Solo perfil `mysql`. Cuerpo `{"confirmacion":"ELIMINAR","incluirMantenimiento":false}`; vacía pedidos, bloqueos y corridas guardadas, y quita cargas en memoria y pedidos manuales. Requiere `database/permisos_carga.sql`. |
+| `GET /api/parametros` | Dimensiones del mapa, rangos del semáforo y atributos de las averías, cada uno con su valor por defecto. En modo archivos devuelve los valores del caso con `editable: false`. |
+| `PUT /api/parametros/mapa` | Solo perfil `mysql`. Cuerpo `{"anchoKm":70,"altoKm":50}`. Rechaza (409) un mapa menor que las ubicaciones cargadas. **El mapa solo se lee al arrancar**: lo guardado rige tras reiniciar el servidor (`requiereReinicio` avisa mientras tanto). |
+| `PUT /api/parametros/semaforo/{CARGA\|STOCK}` | Solo perfil `mysql`. Cuerpo `{"corteBajo":40,"corteAlto":70}` con 1 ≤ bajo < alto ≤ 99. |
+| `PUT /api/parametros/averias/{TIPO_1\|TIPO_2\|TIPO_3}` | Solo perfil `mysql`. Cuerpo `{"permanenciaMinutos":120,"regresaAlCentral":false,"diasTaller":null,"horaReingreso":null}` (días y hora solo en el tipo 3). Rige para las averías que se registren desde ese momento; las ya registradas conservan su regla. |
+| `POST /api/parametros/restablecer?que=mapa\|semaforo\|averias\|todo` | Solo perfil `mysql`. Devuelve los valores por defecto guardados en la base. Requiere `database/parametros_sistema.sql`. |
 | `POST /api/ejecuciones` | Inicia una corrida; devuelve 202 e identificador. |
 | `GET /api/ejecuciones/{id}` | Estado e instantanea mas reciente. |
 | `GET /api/ejecuciones/{id}/fotogramas?desde=N` | Posiciones ejecutadas al cierre de cada salto, en páginas de hasta 100 fotogramas. |

@@ -21,3 +21,10 @@ test('la entrada resaltada sale de la vista y del escenario', () => {
   assert.equal(seccionActiva('simulacion', 'COLAPSO'), 'colapso');
   assert.equal(seccionActiva('pedidos', 'PERIODO_5_DIAS'), 'pedidos');
 });
+
+test('Parámetros es la última entrada del menú y abre su propia hoja, sin escenario', () => {
+  assert.equal(SECCIONES.at(-1)[0], 'parametros');
+  assert.equal(TITULOS_SECCION.parametros, 'Parámetros');
+  assert.equal(ESCENARIO_DE_SECCION.parametros, undefined);
+  assert.equal(seccionActiva('parametros', 'OPERACION_DIARIA'), 'parametros');
+});

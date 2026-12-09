@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import Acordeon from '../components/Acordeon.jsx';
 import PanelUnidades from './PanelUnidades.jsx';
-import PanelUmbrales from './PanelUmbrales.jsx';
 import PanelAlmacenes from './PanelAlmacenes.jsx';
 import PanelRendimiento from './PanelRendimiento.jsx';
 import ProductosPopup from './ProductosPopup.jsx';
@@ -27,8 +26,8 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   aviso, progreso, vehiculos = [], averiasDelInstante = null, instante = null,
   unidadSeleccionada = null, alSeleccionarUnidad = () => {},
   almacenSeleccionado = null, alSeleccionarAlmacen = () => {}, trayectos = null,
-  umbrales = UMBRALES_POR_OMISION, alGuardarUmbrales = () => {}, planes = [],
-  alRestablecerUmbrales = () => {}, estadosPedido = null, alVerReporte = () => {},
+  umbrales = UMBRALES_POR_OMISION, planes = [],
+  estadosPedido = null, alVerReporte = () => {},
   medicionInicio = null, indicadoresPedidos = [], pedidosDelInstante = [], alAbrirPedidos = () => {} }) {
   const activa = controlesDeCorrida(ejecucion?.estado).activa;
   const [corridaSeleccionada, setCorridaElegida] = useState('');
@@ -121,12 +120,6 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
         </form>
       </Acordeon>
       </>}
-
-    <Acordeon titulo="Preferencias de visualización" abierto={false}>
-      <h4 className="preferencias-titulo">Umbrales del semáforo</h4>
-      <PanelUmbrales umbrales={umbrales} alGuardar={alGuardarUmbrales}
-        alRestablecer={alRestablecerUmbrales} />
-    </Acordeon>
 
     <div className="productos-acceso">
       <button type="button" className="btn btn-primary btn-block" aria-haspopup="dialog"

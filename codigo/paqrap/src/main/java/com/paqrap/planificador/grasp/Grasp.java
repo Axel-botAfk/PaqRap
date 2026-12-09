@@ -19,6 +19,7 @@ import java.util.Random;
 import com.paqrap.planificador.CargaEnAlmacen;
 import com.paqrap.planificador.EstadoOperacion;
 import com.paqrap.planificador.Evaluador;
+import com.paqrap.planificador.SalidaDesdeSuAlmacen;
 import com.paqrap.planificador.Inventario;
 import com.paqrap.planificador.MetricasRuta;
 import com.paqrap.planificador.Parametros;
@@ -101,6 +102,8 @@ public final class Grasp implements Planificador {
 
         mejor.depurarRutasVacias();
         evaluador.sincronizarMetricas(mejor, estado);
+        // Los empates de distancia dejan unidades saliendo vacías a cargar en otro almacén.
+        SalidaDesdeSuAlmacen.aplicar(mejor, estado, parametros, evaluador);
         return mejor;
     }
 

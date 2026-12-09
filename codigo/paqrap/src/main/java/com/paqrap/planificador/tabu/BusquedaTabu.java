@@ -10,6 +10,7 @@ import com.paqrap.planificador.ruteo.CalculadorDistancia;
 import com.paqrap.planificador.ConstructorVecinoMasCercano;
 import com.paqrap.planificador.EstadoOperacion;
 import com.paqrap.planificador.Evaluador;
+import com.paqrap.planificador.SalidaDesdeSuAlmacen;
 import com.paqrap.planificador.Parametros;
 import com.paqrap.planificador.Planificador;
 
@@ -198,6 +199,8 @@ public final class BusquedaTabu implements Planificador {
 
         mejor.depurarRutasVacias();
         evaluador.sincronizarMetricas(mejor, estado);
+        // Los empates de distancia dejan unidades saliendo vacías a cargar en otro almacén.
+        SalidaDesdeSuAlmacen.aplicar(mejor, estado, parametros, evaluador);
         mejor.setAlgoritmo(NOMBRE);
         return mejor;
     }

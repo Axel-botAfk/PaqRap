@@ -14,7 +14,7 @@ const trazos = {
   monedas: <><ellipse cx="8" cy="7" rx="6" ry="2.5"/><path d="M2 7v8c0 1.4 2.7 2.5 6 2.5 1.1 0 2.1-.1 3-.3M2 11c0 1.4 2.7 2.5 6 2.5 1.1 0 2.1-.1 3-.3"/><ellipse cx="16" cy="14" rx="6" ry="2.5"/><path d="M10 14v5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-5"/></>,
   metricas: <><rect x="3" y="13" width="4" height="8" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="7" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="17" y="3" width="4" height="18" rx="1" fill="currentColor" stroke="none"/></>,
   reloj: <><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 3"/></>,
-  camion: <><path d="M2 5h12v12H2zM14 9h4l4 4v4h-8Z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></>,
+  auto: <><path d="M3 16v-3.2L5.6 8h9.2l3.6 4.4H20a1 1 0 0 1 1 1V16"/><path d="M3 12.6h15.4M10.4 8v4.6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/></>,
   ubicacion: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
   enviar: <path d="m3 11 18-8-7 18-3-8-8-2Zm8 2 10-10"/>,
   persona: <><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,

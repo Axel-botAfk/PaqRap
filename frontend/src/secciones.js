@@ -8,7 +8,7 @@ export const SECCIONES = [
   ['simulacion5d', 'Simulación 5D', 'engranaje'],
   ['colapso', 'Colapso logístico', 'campana'],
   ['pedidos', 'Pedidos', 'pedidos'],
-  ['flota', 'Mantenimiento de la flota', 'camion'],
+  ['flota', 'Mantenimiento de la flota', 'auto'],
   ['averias', 'Averías de la flota', 'averias'],
   ['parametros', 'Parámetros', 'ajustes']
 ];

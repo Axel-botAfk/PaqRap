@@ -104,7 +104,7 @@ export const ETIQUETAS = {
   COLAPSADA: 'Colapso detectado', FALLIDA: 'Fallida', CANCELADA: 'Cancelada'
 };
 
-const TIPOS_VEHICULO = { AUTO: 'Auto', MOTO: 'Moto', BICICLETA: 'Bicicleta', CAMION: 'Camión' };
+const TIPOS_VEHICULO = { AUTO: 'Auto', MOTO: 'Moto', BICICLETA: 'Bicicleta' };
 const ESTADOS_VEHICULO = {
   DISPONIBLE: 'Disponible', EN_RUTA: 'En ruta', AVERIADO: 'Averiado',
   EN_MANTENIMIENTO: 'En mantenimiento'

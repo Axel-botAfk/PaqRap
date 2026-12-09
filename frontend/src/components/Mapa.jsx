@@ -30,7 +30,7 @@ const ZOOM_MIN = 1;
 const ZOOM_MAX = 8;
 const DURACION_ZOOM_MS = 250;
 
-const TIPOS_FLOTA = [['AUTO', 'Auto'], ['MOTO', 'Moto'], ['BICICLETA', 'Bicicleta'], ['CAMION', 'Camión']];
+const TIPOS_FLOTA = [['AUTO', 'Auto'], ['MOTO', 'Moto'], ['BICICLETA', 'Bicicleta']];
 const TIPOS_CON_GIRO = new Set(['AUTO', 'MOTO', 'BICICLETA']);
 const TIPOS_CENITALES = new Set(['AUTO', 'MOTO', 'BICICLETA']);
 /**
@@ -670,13 +670,18 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     <div className="mapa-relojes" role="group" aria-label="Relojes de la operación">
       <time className="reloj-compacto" dateTime={ahoraReal ? new Date(ahoraReal).toISOString() : undefined}>
         <span>REAL</span><FechaYHora texto={ahoraReal ? fechaReloj(new Date(ahoraReal)) : '—'} />
-        <small title="Tiempo real transcurrido">lleva {ejecucion ? duracion(transcurridoMs) : '—'}</small>
       </time>
       <time className="reloj-compacto reloj-simulado" dateTime={ejecucion ? instante || undefined : undefined}>
         <span>SIM</span><FechaYHora texto={ejecucion && instante ? fechaReloj(instante) : '—'} />
-        <small title="Tiempo simulado transcurrido">lleva {ejecucion && instante
-          ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</small>
       </time>
+      {/* Cada tiempo transcurrido va en su casilla, debajo del reloj al que corresponde. */}
+      <div className="reloj-compacto reloj-duracion" title="Tiempo real transcurrido">
+        <span>Transcurrido</span><b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
+      </div>
+      <div className="reloj-compacto reloj-duracion reloj-simulado" title="Tiempo simulado transcurrido">
+        <span>Transcurrido</span>
+        <b>{ejecucion && instante ? duracion(aMs(instante) - aMs(ejecucion.inicio)) : '—'}</b>
+      </div>
     </div>
   </PanelFlotante>;
 
@@ -1093,7 +1098,7 @@ function DibujoAlmacen({ tipo, nivel = null, leyenda = false }) {
 }
 
 const ETIQUETA_TIPO = {
-  AUTO: 'Auto', MOTO: 'Moto', BICICLETA: 'Bicicleta', CAMION: 'Camión'
+  AUTO: 'Auto', MOTO: 'Moto', BICICLETA: 'Bicicleta'
 };
 
 const ETIQUETA_ESTADO = {

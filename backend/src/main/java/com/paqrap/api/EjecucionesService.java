@@ -45,11 +45,16 @@ import com.paqrap.simulacion.AvanceDeLaOperacion;
 import com.paqrap.simulacion.Trayecto;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -86,6 +91,14 @@ final class EjecucionesService {
     private static final int MAX_PLANES = 2048;
     private static final int MAX_EVENTOS = 4096;
     private static final int PAGINA_FOTOGRAMAS = 100;
+    /**
+     * La operación día a día no tiene fin: corre mientras el servidor esté arriba. El horizonte
+     * solo acota el reloj del simulador, que necesita uno.
+     */
+    static final int DIAS_OPERACION_DIARIA = 365;
+    static final ZoneId ZONA_POR_DEFECTO = ZoneId.of("America/Lima");
+    private static final Algoritmo ALGORITMO_OPERACION = Algoritmo.TABU;
+    private final ZoneId zona;
     private final DatosFuente datos;
     private final FlotaService flota;
     private final EventosWebSocket eventos;
@@ -100,8 +113,9 @@ final class EjecucionesService {
             }, new ThreadPoolExecutor.AbortPolicy());
 
     @Autowired
-    EjecucionesService(DatosFuente datos, EventosWebSocket eventos, FlotaService flota) {
-        this(datos, eventos, Marcapasos.SISTEMA, flota);
+    EjecucionesService(DatosFuente datos, EventosWebSocket eventos, FlotaService flota,
+                       @Value("${paqrap.zona-horaria:America/Lima}") String zona) {
+        this(datos, eventos, Marcapasos.SISTEMA, flota, ZoneId.of(zona));
     }
 
     EjecucionesService(DatosFuente datos, EventosWebSocket eventos, Marcapasos.Reloj reloj) {
@@ -110,10 +124,21 @@ final class EjecucionesService {
 
     EjecucionesService(DatosFuente datos, EventosWebSocket eventos, Marcapasos.Reloj reloj,
                        FlotaService flota) {
+        this(datos, eventos, reloj, flota, ZONA_POR_DEFECTO);
+    }
+
+    EjecucionesService(DatosFuente datos, EventosWebSocket eventos, Marcapasos.Reloj reloj,
+                       FlotaService flota, ZoneId zona) {
         this.datos = datos;
         this.flota = flota;
         this.eventos = eventos;
         this.reloj = reloj;
+        this.zona = zona;
+    }
+
+    /** Hora de la empresa según el reloj de pared, sin depender de la zona del servidor. */
+    LocalDateTime ahora() {
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(reloj.ahoraMs()), zona);
     }
 
     EjecucionVista crear(CrearEjecucionRequest request) {
@@ -122,6 +147,10 @@ final class EjecucionesService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "SOLICITUD_INVALIDA",
                     "Escenario, algoritmo e inicio son obligatorios.");
         }
+        if (request.escenario() == Escenario.OPERACION_DIARIA) {
+            throw new ApiException(HttpStatus.CONFLICT, "OPERACION_AUTOMATICA",
+                    "La operación día a día no se configura: se abre sola al iniciar el servidor.");
+        }
         int dias = dias(request);
         if (request.pausaMs() != null && (request.pausaMs() < 0 || request.pausaMs() > 500)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "PAUSA_INVALIDA",
@@ -129,6 +158,35 @@ final class EjecucionesService {
         }
         RitmoEscenario ritmo = RitmoEscenario.para(request, dias);
         DatosFuente.DatosEntrada entrada = datos.cargar(request.inicio(), dias);
+        return iniciar(request, dias, ritmo, entrada, false);
+    }
+
+    /**
+     * Abre la operación día a día: arranca en el siguiente múltiplo de Sa del reloj de pared,
+     * a tiempo real (K = 1) y sin pedidos. No lee ventas, bloqueos ni mantenimiento de los
+     * archivos del curso: solo atiende lo que se registra mientras corre.
+     *
+     * Si ya hay una abierta, la devuelve: solo existe una operación a la vez.
+     */
+    synchronized EjecucionVista abrirOperacionDiaria() {
+        for (Ejecucion ejecucion : ejecuciones.values()) {
+            if (ejecucion.diaria && !esFinal(ejecucion.vista.estado())) return consultar(ejecucion.vista.id());
+        }
+        long sa = RitmoEscenario.SA_DIA_A_DIA.toMillis();
+        LocalDateTime ahora = ahora();
+        long ms = ahora.atZone(zona).toInstant().toEpochMilli();
+        LocalDateTime inicio = LocalDateTime.ofInstant(
+                Instant.ofEpochMilli((ms + sa - 1) / sa * sa), zona).truncatedTo(ChronoUnit.SECONDS);
+        CrearEjecucionRequest request = new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
+                ALGORITMO_OPERACION, inicio, null, 20260901L, null, null, 1, null, null);
+        RitmoEscenario ritmo = RitmoEscenario.para(request, DIAS_OPERACION_DIARIA);
+        var entrada = new DatosFuente.DatosEntrada(List.of(), List.of(),
+                com.paqrap.modelo.PlanMantenimiento.vacio());
+        return iniciar(request, DIAS_OPERACION_DIARIA, ritmo, entrada, true);
+    }
+
+    private EjecucionVista iniciar(CrearEjecucionRequest request, int dias, RitmoEscenario ritmo,
+                                   DatosFuente.DatosEntrada entrada, boolean diaria) {
         limpiarAntiguas();
         if (ejecuciones.size() >= MAX_REGISTROS) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "CAPACIDAD_AGOTADA",
@@ -137,7 +195,7 @@ final class EjecucionesService {
 
         UUID id = UUID.randomUUID();
         Ejecucion ejecucion = new Ejecucion(ritmo, new Marcapasos(reloj, ritmo.saMs()),
-                Duration.ofDays(dias), request.inicio());
+                Duration.ofDays(dias), request.inicio(), diaria);
         ejecucion.vista = new EjecucionVista(id, Estado.PENDIENTE,
                 request.escenario(), request.algoritmo(), request.inicio(), request.inicio(),
                 LocalDateTime.now(), null, List.of(), List.of(), List.of(), null, null, null,
@@ -226,12 +284,14 @@ final class EjecucionesService {
 
     ApiModels.PedidoRegistradoVista registrarPedido(UUID id, ApiModels.NuevoPedidoRequest solicitud,
                                                     PedidosManuales pedidos) {
-        Pedido candidato = PedidosManuales.validar(solicitud);
         Ejecucion ejecucion = obtener(id);
+        if (ejecucion.diaria) solicitud = conRecepcionEfectiva(solicitud);
+        Pedido candidato = PedidosManuales.validar(solicitud);
         synchronized (ejecucion) {
             // Un reintento con la misma solicitud devuelve el mismo pedido, sin volver a encolarlo.
             if (ejecucion.pedidosManuales.contains(candidato.getId())) {
-                return pedidos.vista(pedidos.guardar(solicitud), id);
+                Pedido previo = pedidos.buscar(candidato.getId());
+                return pedidos.vista(previo != null ? previo : pedidos.guardar(solicitud), id);
             }
             if ((ejecucion.vista.estado() != Estado.EN_CURSO && ejecucion.vista.estado() != Estado.PAUSADA)
                     || ejecucion.simulador == null) {
@@ -258,6 +318,7 @@ final class EjecucionesService {
         EjecucionVista vista;
         synchronized (ejecucion) {
             Estado estado = ejecucion.vista.estado();
+            if (ejecucion.diaria) throw operacionSinPausa();
             if (estado == Estado.PAUSADA) return consultar(id);
             if (estado != Estado.EN_CURSO) {
                 throw new ApiException(HttpStatus.CONFLICT, "EJECUCION_NO_PAUSABLE",
@@ -277,6 +338,7 @@ final class EjecucionesService {
         EjecucionVista vista;
         synchronized (ejecucion) {
             Estado estado = ejecucion.vista.estado();
+            if (ejecucion.diaria) throw operacionSinPausa();
             if (estado == Estado.EN_CURSO) return consultar(id);
             if (estado != Estado.PAUSADA) {
                 throw new ApiException(HttpStatus.CONFLICT, "EJECUCION_NO_PAUSADA",
@@ -359,6 +421,7 @@ final class EjecucionesService {
 
     EjecucionVista cancelar(UUID id) {
         Ejecucion ejecucion = obtener(id);
+        boolean reabrir = false;
         synchronized (ejecucion) {
             Estado estado = ejecucion.vista.estado();
             if (estado == Estado.PENDIENTE || estado == Estado.EN_CURSO || estado == Estado.PAUSADA) {
@@ -366,9 +429,216 @@ final class EjecucionesService {
                 ejecucion.vista = cambiarEstado(ejecucion.vista, Estado.CANCELADA, null, null);
                 if (ejecucion.tarea != null) ejecucion.tarea.cancel(true);
                 eventos.publicar(new EventoVista("CANCELADA", ejecucion.vista));
+                reabrir = ejecucion.diaria;
             }
         }
+        // La operación no se apaga: detenerla es empezar de nuevo, sin pedidos ni bloqueos.
+        if (reabrir) abrirOperacionDiaria();
         return ejecucion.vista;
+    }
+
+    /**
+     * Archivo de ventas con el formato del curso ({@code ##d##h##m:x,y,cliente,cantidad,plazo})
+     * sumado a una corrida activa. Cada línea es un alta individual, igual que el formulario: se
+     * guarda en el registro de altas y entra en el siguiente corte que alcance su recepción.
+     *
+     * El mes sale del nombre ({@code ventas.202612.txt}) o, si no lo trae, del reloj de la
+     * corrida. En la operación día a día una recepción ya pasada se registra con la hora actual.
+     * Volver a subir el mismo archivo a la misma corrida no duplica pedidos.
+     */
+    ApiModels.CargaEnCorridaVista cargarPedidos(UUID id, String nombre, String texto,
+                                                PedidosManuales pedidos) {
+        Ejecucion ejecucion = obtener(id);
+        exigirActiva(ejecucion);
+        String normalizado = normalizar(texto);
+        YearMonth mes = mesDelArchivo(nombre, "(\\d{4})(\\d{2})", ejecucion);
+        var validacion = CargasDePedidos.validar(normalizado, mes);
+        String[] lineas = normalizado.split("\n", -1);
+        List<ApiModels.LineaRechazadaVista> errores = new ArrayList<>(validacion.errores().stream()
+                .map(e -> new ApiModels.LineaRechazadaVista(e.numero(), e.linea(), e.motivo())).toList());
+        // Las líneas válidas llegan en el mismo orden que el texto: se recupera su número para
+        // informar errores y armar una clave estable que evita duplicar al volver a subirlo.
+        java.util.Set<Integer> conError = new java.util.HashSet<>();
+        for (var e : errores) conError.add(e.numero());
+        record Linea(int numero, String texto, ApiModels.NuevoPedidoRequest solicitud) { }
+        List<Linea> validas = new ArrayList<>();
+        int ajustados = 0;
+        int indice = 0;
+        for (int i = 0; i < lineas.length && indice < validacion.pedidos().size(); i++) {
+            String linea = lineas[i].trim();
+            if (linea.isEmpty() || linea.startsWith("#") || conError.contains(i + 1)) continue;
+            Pedido p = validacion.pedidos().get(indice++);
+            UUID clave = UUID.nameUUIDFromBytes((id + "|" + (i + 1) + "|" + linea)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var solicitud = new ApiModels.NuevoPedidoRequest(clave, p.getClienteId(),
+                    new ApiModels.NodoPedidoRequest(p.getDestino().x(), p.getDestino().y()),
+                    p.getCantidad(), p.getHorasPlazo(), p.getFechaRegistro(), id);
+            if (ejecucion.diaria) {
+                var efectiva = conRecepcionEfectiva(solicitud);
+                if (!efectiva.fechaRegistro().equals(solicitud.fechaRegistro())) ajustados++;
+                solicitud = efectiva;
+            }
+            validas.add(new Linea(i + 1, linea, solicitud));
+        }
+        int registrados = 0;
+        int repetidos = 0;
+        List<LocalDateTime> recepciones = new ArrayList<>();
+        synchronized (ejecucion) {
+            exigirActiva(ejecucion);
+            List<ApiModels.NuevoPedidoRequest> nuevas = new ArrayList<>();
+            for (Linea linea : validas) {
+                if (ejecucion.pedidosManuales.contains("MAN-" + linea.solicitud().solicitudId())) {
+                    repetidos++;
+                    continue;
+                }
+                try {
+                    ejecucion.simulador.validarPedidoEnVivo(PedidosManuales.validar(linea.solicitud()));
+                    nuevas.add(linea.solicitud());
+                } catch (ApiException e) {
+                    errores.add(new ApiModels.LineaRechazadaVista(linea.numero(), linea.texto(),
+                            "El plazo debe ser 4, 8, 12, 18 o 36 h y el cliente no debe llevar comas."));
+                } catch (IllegalArgumentException e) {
+                    errores.add(new ApiModels.LineaRechazadaVista(linea.numero(), linea.texto(),
+                            e.getMessage()));
+                }
+            }
+            synchronized (ejecucion.simulador) {
+                for (Pedido guardado : pedidos.guardarVarios(nuevas)) {
+                    ejecucion.simulador.registrarPedidoEnVivo(guardado);
+                    ejecucion.pedidosManuales.add(guardado.getId());
+                    recepciones.add(guardado.getFechaRegistro());
+                    registrados++;
+                }
+            }
+            if (registrados > 0) {
+                registrarEvento(ejecucion, "PEDIDOS_CARGADOS", ahoraDe(ejecucion), null, null, null,
+                        registrados + " pedido(s) cargados desde archivo"
+                                + (nombre == null ? "" : " (" + nombre + ")") + ".");
+            }
+        }
+        errores.sort(java.util.Comparator.comparingInt(ApiModels.LineaRechazadaVista::numero));
+        recepciones.sort(null);
+        return new ApiModels.CargaEnCorridaVista(id, DatosConCargas.aaaamm(mes),
+                validacion.leidas(), registrados, ajustados, repetidos,
+                errores.subList(0, Math.min(errores.size(), 50)), errores.size(),
+                recepciones.isEmpty() ? null : recepciones.get(0),
+                recepciones.isEmpty() ? null : recepciones.get(recepciones.size() - 1),
+                pedidos.persistente());
+    }
+
+    /**
+     * Bloqueos con el formato del curso ({@code ##d##h##m-##d##h##m:x1,y1,...}) sumados a una
+     * corrida activa. Entran al mapa en el siguiente corte y desde ahí el plan los respeta. Se
+     * descartan los que ya terminaron: no tienen efecto sobre lo que falta por recorrer.
+     */
+    ApiModels.BloqueosCargadosVista registrarBloqueos(UUID id, String nombre, String texto) {
+        Ejecucion ejecucion = obtener(id);
+        exigirActiva(ejecucion);
+        String normalizado = normalizar(texto);
+        YearMonth mes = mesDelArchivo(nombre, "(\\d{4})(\\d{2})|(\\d{2})(\\d{2})", ejecucion);
+        List<com.paqrap.modelo.Bloqueo> aceptados = new ArrayList<>();
+        List<ApiModels.LineaRechazadaVista> errores = new ArrayList<>();
+        String[] lineas = normalizado.split("\n", -1);
+        LocalDateTime vigenteDesde = ahoraDe(ejecucion);
+        for (int i = 0; i < lineas.length; i++) {
+            String linea = lineas[i].trim();
+            if (linea.isEmpty() || linea.startsWith("#")) continue;
+            try {
+                var bloqueo = com.paqrap.datos.LectorBloqueos.parsear(linea, mes);
+                if (bloqueo.nodos().stream().anyMatch(n ->
+                        !com.paqrap.modelo.Ciudad.contiene(n.x(), n.y()))) {
+                    throw new IllegalArgumentException("Hay nodos fuera de la ciudad (0..70, 0..50).");
+                }
+                if (!bloqueo.fin().isAfter(vigenteDesde)) {
+                    throw new IllegalArgumentException("El bloqueo ya terminó (" + bloqueo.fin() + ").");
+                }
+                aceptados.add(bloqueo);
+            } catch (RuntimeException e) {
+                errores.add(new ApiModels.LineaRechazadaVista(i + 1, linea, e.getMessage()));
+            }
+        }
+        if (aceptados.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "SIN_BLOQUEOS_VALIDOS",
+                    errores.isEmpty() ? "El archivo no contiene bloqueos."
+                            : "Ningún bloqueo es válido: " + errores.get(0).motivo());
+        }
+        synchronized (ejecucion) {
+            exigirActiva(ejecucion);
+            for (var bloqueo : aceptados) {
+                ejecucion.simulador.registrarBloqueoEnVivo(bloqueo);
+                ejecucion.bloqueos.add(Vistas.bloqueo(bloqueo));
+                registrarEvento(ejecucion, "BLOQUEO_REGISTRADO", vigenteDesde, null, null, null,
+                        "Bloqueo de " + bloqueo.inicio() + " a " + bloqueo.fin() + " ("
+                                + bloqueo.nodos().size() + " nodos); se aplica en el siguiente corte.");
+            }
+        }
+        return new ApiModels.BloqueosCargadosVista(
+                aceptados.stream().map(Vistas::bloqueo).toList(), errores);
+    }
+
+    List<ApiModels.BloqueoVista> bloqueos(UUID id) {
+        Ejecucion ejecucion = obtener(id);
+        synchronized (ejecucion) { return List.copyOf(ejecucion.bloqueos); }
+    }
+
+    /**
+     * Regla de la operación día a día: sin fecha se registra «ahora» y una fecha pasada también
+     * pasa a «ahora». Una futura queda en cola hasta que el reloj la alcance. «Ahora» se toma al
+     * minuto, que es la precisión del formato del curso.
+     */
+    private ApiModels.NuevoPedidoRequest conRecepcionEfectiva(ApiModels.NuevoPedidoRequest s) {
+        LocalDateTime ahora = ahora().truncatedTo(ChronoUnit.MINUTES);
+        LocalDateTime pedida = s.fechaRegistro() == null ? null
+                : s.fechaRegistro().truncatedTo(ChronoUnit.MINUTES);
+        LocalDateTime efectiva = pedida == null || pedida.isBefore(ahora) ? ahora : pedida;
+        return new ApiModels.NuevoPedidoRequest(s.solicitudId(), s.cliente(), s.destino(),
+                s.cantidad(), s.horasPlazo(), efectiva, s.ejecucionId());
+    }
+
+    /** Reloj de la corrida publicado: lo que ya se ve en pantalla. */
+    private LocalDateTime ahoraDe(Ejecucion ejecucion) {
+        return ejecucion.diaria ? ahora().truncatedTo(ChronoUnit.SECONDS) : ejecucion.ventanaHasta;
+    }
+
+    private YearMonth mesDelArchivo(String nombre, String patron, Ejecucion ejecucion) {
+        if (nombre != null) {
+            var hallado = java.util.regex.Pattern.compile(patron).matcher(nombre);
+            if (hallado.find()) {
+                try {
+                    return hallado.group(1) != null
+                            ? YearMonth.of(Integer.parseInt(hallado.group(1)), Integer.parseInt(hallado.group(2)))
+                            : YearMonth.of(2000 + Integer.parseInt(hallado.group(3)), Integer.parseInt(hallado.group(4)));
+                } catch (RuntimeException e) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "PERIODO_INVALIDO",
+                            "El nombre del archivo trae un mes inválido.");
+                }
+            }
+        }
+        return YearMonth.from(ahoraDe(ejecucion));
+    }
+
+    private static String normalizar(String texto) {
+        if (texto == null || texto.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ARCHIVO_VACIO", "El archivo está vacío.");
+        }
+        if (texto.length() > CargasDePedidos.MAX_CARACTERES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "ARCHIVO_DEMASIADO_GRANDE",
+                    "El archivo supera los 4 MB permitidos.");
+        }
+        return texto.replace("\uFEFF", "").replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    private static void exigirActiva(Ejecucion ejecucion) {
+        Estado estado = ejecucion.vista.estado();
+        if ((estado != Estado.EN_CURSO && estado != Estado.PAUSADA) || ejecucion.simulador == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "EJECUCION_NO_ACTIVA",
+                    "La corrida no está activa.");
+        }
+    }
+
+    private static ApiException operacionSinPausa() {
+        return new ApiException(HttpStatus.CONFLICT, "OPERACION_SIN_PAUSA",
+                "La operación día a día corre a tiempo real y no se pausa.");
     }
 
     RendimientoVista rendimiento(UUID id) {
@@ -411,12 +681,17 @@ final class EjecucionesService {
             ejecucion.inicioRealMs = reloj.ahoraMs();
             registrarFotograma(ejecucion, request.inicio(),
                     flota.stream().map(Vistas::vehiculo).toList(), ejecucion.inventario);
+            // En la operación día a día se replanifica en cada salto de Sa = Sc = 20 s: un pedido
+            // o un bloqueo registrado entra al plan del corte siguiente, no media hora después.
+            // En las simulaciones se conserva la cadencia por eventos (latido 30 min, mínimo 15).
+            Duration latido = ejecucion.diaria ? ejecucion.ritmo.saltoDelConsumo() : Duration.ofMinutes(30);
+            Duration minimo = ejecucion.diaria ? latido : Duration.ofMinutes(15);
             Simulador simulador = new Simulador(planificador, ruteo,
-                    almacenesBase, parametros, Duration.ofMinutes(30),
+                    almacenesBase, parametros, latido,
                     request.escenario() == Escenario.COLAPSO)
                     .conMantenimiento(entrada.mantenimiento())
                     .conEventosDeBloqueo(mapa)
-                    .conIntervaloMinimo(Duration.ofMinutes(15))
+                    .conIntervaloMinimo(minimo)
                     .observadoPor(new Observador() {
                     @Override
                     public void alIniciarPlanificacion(LocalDateTime reloj) {
@@ -519,7 +794,9 @@ final class EjecucionesService {
                             // Guardar el retorno aunque ya no haya pedidos y no se invoque el algoritmo.
                             // Es movimiento operativo, no otra medición de Ta ni otro plan de entregas.
                             if (ventana.trayectosIteracion.stream().flatMap(t -> t.pasos().stream())
-                                    .anyMatch(p -> p.hito().equals("INICIO_RETORNO"))) {
+                                    // La llegada puede caer en un corte posterior al de la salida
+                                    // (cortes de 20 s en la operación): también se publica sola.
+                                    .anyMatch(p -> p.hito().equals("INICIO_RETORNO") || p.hito().equals("FIN_RETORNO"))) {
                                 ventana.planes.add(new PlanVista(-1, ventana.relojMovimiento, List.of(),
                                         reloj, ventana.trayectosIteracion, List.of(), true));
                             }
@@ -561,9 +838,19 @@ final class EjecucionesService {
                     });
 
             simulador.habilitarPedidosEnVivo(request.inicio(), request.inicio().plusDays(dias));
+            if (ejecucion.diaria) simulador.admitiendoRecepcionAtrasada();
             ejecucion.simulador = simulador;
             actualizar(ejecucion, conRitmo(cambiarEstado(ejecucion.vista, Estado.EN_CURSO,
                     null, null), ritmoVista(ejecucion)), "INICIADA");
+            if (ejecucion.diaria) {
+                // El reloj de la operación es el de pared: se espera a que llegue su inicio.
+                long inicioMs = request.inicio().atZone(zona).toInstant().toEpochMilli();
+                for (long falta = inicioMs - reloj.ahoraMs(); falta > 0; falta = inicioMs - reloj.ahoraMs()) {
+                    reloj.dormir(Math.min(falta, 200));
+                    verificarCancelacion(ejecucion);
+                }
+                ejecucion.inicioRealMs = reloj.ahoraMs();
+            }
 
             // La corrida arranca limpia: solo atiende pedidos registrados desde su inicio, como
             // una operación que empieza en ese momento. Los anteriores del mes no son un atraso
@@ -909,6 +1196,9 @@ final class EjecucionesService {
         final Marcapasos marcapasos;
         final Duration horizonte;
         final LocalDateTime inicio;
+        /** La operación día a día: tiempo real, sin fin, sin pausa y sin datos del catálogo. */
+        final boolean diaria;
+        final List<ApiModels.BloqueoVista> bloqueos = new ArrayList<>();
         volatile EjecucionVista vista;
         volatile Future<?> tarea;
         volatile Simulador simulador;
@@ -935,8 +1225,9 @@ final class EjecucionesService {
         LocalDateTime ventanaHasta;
 
         Ejecucion(RitmoEscenario ritmo, Marcapasos marcapasos, Duration horizonte,
-                  LocalDateTime inicio) {
+                  LocalDateTime inicio, boolean diaria) {
             this.ritmo = ritmo;
+            this.diaria = diaria;
             this.marcapasos = marcapasos;
             this.horizonte = horizonte;
             this.inicio = inicio;

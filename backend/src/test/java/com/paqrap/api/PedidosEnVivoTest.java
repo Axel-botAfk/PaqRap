@@ -14,10 +14,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class PedidosEnVivoTest {
     @TempDir Path carpeta;
 
-    @Test void pedidoEnMarchaSePlanificaUnaVezEnLosTresEscenariosYAmbosAlgoritmos() throws Exception {
+    @Test void pedidoEnMarchaSePlanificaUnaVezEnLasSimulacionesYAmbosAlgoritmos() throws Exception {
         Files.writeString(carpeta.resolve("ventas.203107.txt"), "01d00h00m:27,15,cBase,1,36\n");
         Files.writeString(carpeta.resolve("bloqueo.3107.txt"), "");
         for (var escenario : ApiModels.Escenario.values()) {
+            // La operación día a día no se crea así: tiene su propia prueba (OperacionDiariaTest).
+            if (escenario == ApiModels.Escenario.OPERACION_DIARIA) continue;
             for (var algoritmo : ApiModels.Algoritmo.values()) {
                 var reloj = new RelojConBarrera();
                 var servicio = new EjecucionesService(new DatosService(carpeta.toString()),

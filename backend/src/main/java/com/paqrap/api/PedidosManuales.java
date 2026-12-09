@@ -74,6 +74,44 @@ final class PedidosManuales {
         return pedido;
     }
 
+    synchronized Pedido buscar(String id) { return pedidos.get(id); }
+
+    /**
+     * Varias altas de una vez, como las de un archivo cargado a la operación: se escribe cada mes
+     * una sola vez en lugar de reescribirlo por cada línea. Las ya registradas se devuelven tal
+     * cual, sin volver a guardarlas.
+     */
+    synchronized List<Pedido> guardarVarios(List<ApiModels.NuevoPedidoRequest> solicitudes) {
+        Map<String, Pedido> nuevos = new LinkedHashMap<>();
+        List<Pedido> resultado = new java.util.ArrayList<>();
+        for (var solicitud : solicitudes) {
+            Pedido pedido = validar(solicitud);
+            Pedido anterior = pedidos.containsKey(pedido.getId()) ? pedidos.get(pedido.getId())
+                    : nuevos.get(pedido.getId());
+            if (anterior != null) { resultado.add(anterior); continue; }
+            nuevos.put(pedido.getId(), pedido);
+            resultado.add(pedido);
+        }
+        var porMes = new java.util.TreeMap<YearMonth, List<Pedido>>();
+        for (Pedido p : nuevos.values()) {
+            porMes.computeIfAbsent(YearMonth.from(p.getFechaRegistro()), m -> new java.util.ArrayList<>()).add(p);
+        }
+        for (var mes : porMes.entrySet()) {
+            List<Pedido> todos = new java.util.ArrayList<>(delMes(mes.getKey()));
+            todos.addAll(mes.getValue());
+            if (todos.size() > CargasDePedidos.MAX_LINEAS) {
+                throw new ApiException(HttpStatus.CONFLICT, "LIMITE_PEDIDOS", "Se alcanzó el límite de altas del mes.");
+            }
+            if (carpeta != null) {
+                String texto = todos.stream().map(p -> p.getId() + "\t" + LectorVentas.aRegistro(p))
+                        .collect(java.util.stream.Collectors.joining("\n"));
+                ArchivosDePedidos.escribir(carpeta, archivo(mes.getKey()), texto);
+            }
+        }
+        nuevos.values().forEach(p -> pedidos.put(p.getId(), p));
+        return resultado;
+    }
+
     synchronized List<Pedido> todos() { return List.copyOf(pedidos.values()); }
 
     /** Quita todas las altas individuales (memoria y archivos); devuelve cuántas había. */

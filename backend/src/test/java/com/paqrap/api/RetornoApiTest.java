@@ -14,10 +14,12 @@ class RetornoApiTest {
     @TempDir Path carpeta;
 
     @Test @Timeout(30)
-    void publicaElRegresoTambienSinPedidosEnLosTresEscenarios() throws Exception {
+    void publicaElRegresoTambienSinPedidosEnLasSimulaciones() throws Exception {
         Files.writeString(carpeta.resolve("ventas.203009.txt"), "01d08h00m:31,14,c0001,24,36\n");
         Files.writeString(carpeta.resolve("bloqueo.3009.txt"), "");
-        for (Escenario escenario : Escenario.values()) {
+        // La operación día a día no se crea así (se abre sola y sin catálogo): su regreso se prueba
+        // en OperacionDiariaTest.
+        for (Escenario escenario : new Escenario[] {Escenario.PERIODO_5_DIAS, Escenario.COLAPSO}) {
             var servicio = new EjecucionesService(new DatosService(carpeta.toString()),
                 new EventosWebSocket(new ObjectMapper()), new RelojSimulado());
             try {
@@ -62,8 +64,8 @@ class RetornoApiTest {
         var servicio = new EjecucionesService(new DatosService(carpeta.toString()),
                 new EventosWebSocket(new ObjectMapper()), new RelojSimulado());
         try {
-            var corrida = servicio.crear(new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
-                    Algoritmo.TABU, LocalDateTime.of(2030, 9, 1, 8, 0), null, 7L));
+            var corrida = servicio.crear(new CrearEjecucionRequest(Escenario.COLAPSO,
+                    Algoritmo.TABU, LocalDateTime.of(2030, 9, 1, 8, 0), 1, 7L));
             long finEspera = System.nanoTime() + 8_000_000_000L;
             do {
                 corrida = servicio.consultar(corrida.id());

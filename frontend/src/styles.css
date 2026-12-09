@@ -569,6 +569,11 @@ tbody tr:hover td { background: var(--ground); }
 /* Pestañas de la hoja de pedidos: reúnen las cuatro pantallas del prototipo sin tocar el
    menú lateral, que sigue siendo el de las cuatro vistas del caso. */
 .hoja-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1.5px solid var(--line-strong); }
+.destino-pedidos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-bottom: 12px; font-size: 14px; }
+.destino-pedidos > span:first-child { font-weight: 600; }
+.destino-pedidos label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.destino-pedidos .nota { margin: 0; }
+.lista-simple { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
 .hoja-tabs button {
   border: 0; background: transparent; padding: 8px 14px 9px;
   font: 800 11.5px Archivo; letter-spacing: .03em; color: var(--suave);

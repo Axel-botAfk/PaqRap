@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"paqrap.upload-dir=", "paqrap.data-dir=../codigo/paqrap/datos/reales"})
+@SpringBootTest(properties = {"paqrap.operacion-diaria.automatica=false", "paqrap.upload-dir=", "paqrap.data-dir=../codigo/paqrap/datos/reales"})
 @AutoConfigureMockMvc
 class CargaVentasApiTest {
     @Autowired MockMvc mvc;

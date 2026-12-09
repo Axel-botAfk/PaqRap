@@ -6,7 +6,7 @@ import { averiasEn } from './averias.js';
 import { pedidosEnInstante } from './pedidosEnVivo.js';
 import { aIso, aMs, crearRelojAnclado, desfaseConServidor, transcurridoObjetivo,
   tiempoRealTranscurrido } from './reloj.js';
-import { VELOCIDAD_DIA_A_DIA, VELOCIDADES_DIA_A_DIA, DURACION_5_DIAS_MIN } from './formato.js';
+import { DURACION_5_DIAS_MIN } from './formato.js';
 import BarraSuperior from './components/BarraSuperior.jsx';
 import ResumenEstado from './components/ResumenEstado.jsx';
 import BarraLateral from './components/BarraLateral.jsx';
@@ -66,13 +66,11 @@ export default function App() {
   const [dia, setDia] = useState('');
   const [hora, setHora] = useState('00:00');
   const [horizonte, setHorizonte] = useState(30);
-  // Ritmo de la operación día a día: tiempo real salvo que se elija la demostración acelerada.
-  const [velocidadDiaria, setVelocidadDiaria] = useState(() => {
-    try {
-      const guardada = Number(localStorage.getItem('paqrap.velocidad.diaria'));
-      return VELOCIDADES_DIA_A_DIA.some(([valor]) => valor === guardada) ? guardada : VELOCIDAD_DIA_A_DIA;
-    } catch { return VELOCIDAD_DIA_A_DIA; }
-  });
+  // La operación día a día no usa el catálogo del mes: sus almacenes y sus bloqueos (los que se
+  // registran mientras corre) vienen aparte.
+  const [almacenesBase, setAlmacenesBase] = useState(LISTA_VACIA);
+  const [refrigerioBase, setRefrigerioBase] = useState(null);
+  const [bloqueosOperacion, setBloqueosOperacion] = useState(LISTA_VACIA);
   const [ejecucion, setEjecucion] = useState(null);
   const [id, setId] = useState(() => {
     const valor = new URLSearchParams(location.search).get('ejecucion');
@@ -169,6 +167,13 @@ export default function App() {
   }, [periodos, dia]);
 
   useEffect(() => {
+    api.almacenes().then(setAlmacenesBase).catch(() => {});
+    api.refrigerio().then(setRefrigerioBase).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    // La operación día a día no lee el catálogo: no hay periodo que validar.
+    if (escenario === 'OPERACION_DIARIA') { setDetalle(null); setMapaDatos(null); return undefined; }
     if (!periodo) { setDetalle(null); setMapaDatos(null); return undefined; }
     if (!periodos.includes(periodo)) {
       setDetalle(null);
@@ -183,7 +188,7 @@ export default function App() {
     api.mapa(periodo).then(info => { if (activo) setMapaDatos(info); })
       .catch(e => { if (activo) { setMapaDatos(null); setError(e.message); } });
     return () => { activo = false; };
-  }, [periodo, periodos, versionDatos]);
+  }, [periodo, periodos, versionDatos, escenario]);
 
   // El descubrimiento pertenece al servidor y al escenario, no al almacenamiento del navegador.
   // Una sola corrida se recupera sin crear otra; con varias se espera una elección explícita.
@@ -200,10 +205,21 @@ export default function App() {
       consultando = true;
       setConsultandoCorridas(true);
       try {
-        const lista = await api.activas();
+        // La operación día a día siempre está abierta: se ofrece solo en su vista, y la vista de
+        // simulación no la adopta al abrir la página.
+        const lista = (await api.activas()).filter(corrida =>
+          (vista === 'operacion') === (corrida.escenario === 'OPERACION_DIARIA'));
         if (!activo || vistaActual.current !== vista) return;
         if (viendoFinalizada) {
-          if (idActual.current === id) setCorridasActivas(lista.filter(esActiva));
+          if (idActual.current !== id) return;
+          const activas = lista.filter(esActiva);
+          // Al reiniciar la operación se abre otra: se sigue a la nueva sin preguntar.
+          if (vista === 'operacion' && activas.length) {
+            const nueva = await api.consultar(activas[0].id);
+            if (activo && idActual.current === id && esActiva(nueva)) adoptarCorrida(nueva);
+            return;
+          }
+          setCorridasActivas(activas);
           return;
         }
         if (idActual.current) return;
@@ -344,6 +360,21 @@ export default function App() {
     const intervalo = setInterval(cargar, 1000);
     return () => { activo = false; clearInterval(intervalo); };
   }, [id]);
+
+  const idOperacion = ejecucion?.escenario === 'OPERACION_DIARIA' ? ejecucion.id : null;
+  useEffect(() => {
+    setBloqueosOperacion(LISTA_VACIA);
+    if (!idOperacion) return undefined;
+    let activo = true;
+    const cargar = () => api.bloqueos(idOperacion)
+      .then(lista => { if (activo) setBloqueosOperacion(lista); }).catch(() => {});
+    cargar();
+    const intervalo = setInterval(cargar, 3000);
+    return () => { activo = false; clearInterval(intervalo); };
+  }, [idOperacion]);
+  const mapaOperacion = useMemo(() => ({ almacenes: almacenesBase, bloqueos: bloqueosOperacion,
+    refrigerio: refrigerioBase }), [almacenesBase, bloqueosOperacion, refrigerioBase]);
+  const mapaVista = vista === 'operacion' || idOperacion ? mapaOperacion : mapaDatos;
 
   useEffect(() => {
     relojAnclado.current = crearRelojAnclado();
@@ -725,8 +756,7 @@ export default function App() {
       const nueva = await api.iniciar({
         escenario, algoritmo: ALGORITMO, inicio: `${diaIngresado}T${horaIngresada}:00`,
         ...(escenario === 'COLAPSO' ? { horizonteDias: Number(horizonte) } : {}),
-        ...(escenario === 'PERIODO_5_DIAS' ? { duracionObjetivoMin: DURACION_5_DIAS_MIN } : {}),
-        ...(escenario === 'OPERACION_DIARIA' ? { velocidad: velocidadDiaria } : {})
+        ...(escenario === 'PERIODO_5_DIAS' ? { duracionObjetivoMin: DURACION_5_DIAS_MIN } : {})
       });
       setMedicionInicio({ id: nueva.id, t0: pulsado, planMs: null, movimientoMs: null });
       const claveCorrida = claveDeEscenario(nueva.escenario);
@@ -804,6 +834,35 @@ export default function App() {
     finally { setOcupado(false); }
   }
 
+  /**
+   * Detener la operación día a día es empezar de nuevo: el servidor abre otra, sin pedidos ni
+   * bloqueos, y esta vista la sigue. Sirve para dejar la tabla limpia antes de una prueba.
+   */
+  async function reiniciarOperacion() {
+    const corridaId = idActual.current;
+    if (!corridaId || ocupado || accionCorrida.current) return;
+    if (!window.confirm('¿Reiniciar la operación? Se descartan sus pedidos en curso y sus bloqueos; '
+      + 'la nueva operación empieza vacía.')) return;
+    accionCorrida.current = true;
+    setOcupado(true);
+    setError('');
+    try {
+      await api.cancelar(corridaId);
+      const activas = (await api.activas('OPERACION_DIARIA')).filter(esActiva);
+      if (activas.length) adoptarCorrida(await api.consultar(activas[0].id));
+      setAviso('Operación reiniciada: empieza sin pedidos ni bloqueos.');
+    } catch (e) { setError(e.message); }
+    finally { accionCorrida.current = false; setOcupado(false); }
+  }
+
+  async function cargarBloqueos(nombre, texto) {
+    const corridaId = idActual.current;
+    if (!corridaId) throw new Error('No hay una operación activa.');
+    const resultado = await api.registrarBloqueos(corridaId, nombre, texto);
+    setBloqueosOperacion(await api.bloqueos(corridaId));
+    return resultado;
+  }
+
   function registrarAveria(evento) {
     evento.preventDefault();
     return registrarAveriaEn(unidadAveriada, tipoAveria);
@@ -845,13 +904,7 @@ export default function App() {
   const configuracion = {
     escenario, setEscenario: cambiarEscenario, detalle, limites,
     dia, setDia, hora, setHora, horizonte, setHorizonte,
-    velocidadDiaria,
-    setVelocidadDiaria: valor => {
-      setVelocidadDiaria(valor);
-      try { localStorage.setItem('paqrap.velocidad.diaria', String(valor)); } catch { /* sin almacenamiento */ }
-    },
-    ahoraDisponible: periodos.includes(periodoDe(ahoraLocal().dia)),
-    alUsarAhora: () => { const actual = ahoraLocal(); setDia(actual.dia); setHora(actual.hora); },
+    bloqueosOperacion, alCargarBloqueos: cargarBloqueos, alReiniciarOperacion: reiniciarOperacion,
     unidadAveriada, setUnidadAveriada, tipoAveria, setTipoAveria,
     flota: flotaParaAveria, alIniciar: iniciar, alElegirCorrida: elegirCorrida,
     corridasActivas, consultandoCorridas, crearIndependiente,
@@ -867,7 +920,7 @@ export default function App() {
     <BarraSuperior titulo={TITULOS_SECCION[seccionActiva(vista, escenario)]} menuAbierto={menuAbierto} ejecucion={ejecucion}
       alAlternarMenu={() => setMenuAbierto(!menuAbierto)} enMapa={enMapa}
       estadoOperacion={<ResumenEstado vehiculos={vehiculosDelInstante} inventario={inventarioDelInstante}
-        mapaDatos={mapaDatos} umbrales={umbrales} habilitado={!!ejecucion} />}
+        mapaDatos={mapaVista} umbrales={umbrales} habilitado={!!ejecucion} />}
       alRanuraControles={setRanuraControles} />
 
     <BarraLateral vista={vista} escenario={escenario} alCambiar={cambiarSeccion} />
@@ -882,7 +935,7 @@ export default function App() {
       <section className="mapsec">
         <Mapa key={id || 'sin-ejecucion'} ejecucion={ejecucion} rutas={rutasVisibles}
           calculandoRutas={calculandoRutas} rutaSeleccionada={rutaSeleccionada}
-          rutasEnvioSeleccionadas={rutasDelEnvio.rutas} mapaDatos={mapaDatos}
+          rutasEnvioSeleccionadas={rutasDelEnvio.rutas} mapaDatos={mapaVista}
           inventario={inventarioDelInstante} fotogramas={fotogramas} indiceFotograma={indiceFotograma}
           reproduciendo={reproduciendo} pasoMs={pasoMs}
           velocidadHabilitada={reproduccionIniciada && !modoVivo}
@@ -931,7 +984,7 @@ export default function App() {
             setRutaSeleccionada(null);
             setSeleccionEnvio(seleccion);
           }}
-          inventario={inventarioDelInstante} mapaDatos={mapaDatos} averias={averias} aviso={aviso}
+          inventario={inventarioDelInstante} mapaDatos={mapaVista} averias={averias} aviso={aviso}
           progreso={progreso} vehiculos={vehiculosDelInstante} planes={planes}
           averiasDelInstante={averiasDelInstante} instante={instanteReproducido}
           trayectos={modoVivo ? ejecucion?.trayectos || LISTA_VACIA
@@ -954,7 +1007,7 @@ export default function App() {
       <HojaPedidos ejecucion={ejecucion} estadosPedido={estadosPedido} planes={planes}
         instante={instanteReproducido}
         pedidosDelInstante={pedidosDelInstante}
-        periodo={periodo} mapaDatos={mapaDatos} fuente={fuente}
+        periodo={periodo} mapaDatos={mapaVista} fuente={fuente}
         alActualizarDatos={() => setVersionDatos(v => v + 1)}
         alVerEnMapa={seleccion => {
           setRutaSeleccionada(null);
@@ -966,7 +1019,7 @@ export default function App() {
       <HojaAverias ejecucion={ejecucion} averias={averias} eventosOperacion={eventosOperacion} />
     </div>}
     {vista === 'flota' && <div className="sheet sheet-flota">
-      <HojaFlota almacenes={mapaDatos?.almacenes || LISTA_VACIA} />
+      <HojaFlota almacenes={mapaVista?.almacenes || LISTA_VACIA} />
     </div>}
   </div>;
 }

@@ -220,3 +220,14 @@ test('solo la primera salida es del almacén; las siguientes retoman la ruta', (
   assert.equal(hitos.length, 3);
   assert.deepEqual(hitos.map(h => h.retoma), [false, true, true]);
 });
+
+test('en la operación día a día la recepción es opcional: vacía se registra ahora', () => {
+  const borrador = { cliente: 'c1', x: '10', y: '10', cantidad: '2', plazo: '8', recepcion: '' };
+  assert.equal(hayErrores(comprobaciones(borrador)), true, 'en simulación sigue siendo obligatoria');
+  const lista = comprobaciones(borrador, { recepcionOpcional: true });
+  assert.equal(hayErrores(lista), false);
+  assert.match(lista.find(c => c.clave === 'recepcion').texto, /hora actual/);
+  assert.equal(hayErrores(comprobaciones({ ...borrador, recepcion: '2026-13-40T99:99' },
+    { recepcionOpcional: true })), true, 'una fecha escrita igual se valida');
+  assert.equal(solicitudPedido(borrador, 'x', 'op').fechaRegistro, null);
+});

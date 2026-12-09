@@ -121,26 +121,11 @@ class EjecucionesServiceTest {
     }
 
     @Test
-    void operacionDiariaRegistraPosicionesEjecutadas() throws Exception {
-        prepararDatosMinimos();
-        servicio = crearServicio();
-        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
-                Algoritmo.GRASP, LocalDateTime.of(2026, 9, 1, 0, 0), null, 7L)).id();
-        var fin = esperar(id);
-        assertEquals(Estado.TERMINADA, fin.estado());
-        assertEquals(LocalDateTime.of(2026, 9, 2, 0, 0), fin.reloj());
-        var pagina = servicio.fotogramas(id, 0);
-        assertTrue(pagina.fotogramas().size() > 1);
-        assertEquals(0, pagina.fotogramas().get(0).indice());
-        verificarPosicionesPublicadas(id, fin);
-    }
-
-    @Test
     void averiaEnMarchaSeAplicaYElInventarioTieneRelojYStock() throws Exception {
         prepararDatosMinimos();
         servicio = crearServicio();
-        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
-                Algoritmo.GRASP, LocalDateTime.of(2026, 9, 1, 0, 0), null, 7L, 20)).id();
+        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.COLAPSO,
+                Algoritmo.GRASP, LocalDateTime.of(2026, 9, 1, 0, 0), 1, 7L, 20)).id();
         for (int intento = 0; intento < 100 && servicio.consultar(id).estado() == Estado.PENDIENTE;
                 intento++) Thread.sleep(10);
         String unidad = new DatosService(datosTemporales.toString()).flota().get(0).getId();
@@ -167,12 +152,12 @@ class EjecucionesServiceTest {
         servicio = new EjecucionesService(new DatosService(reales.toString()),
                 new EventosWebSocket(new ObjectMapper()), reloj);
         LocalDateTime inicio = LocalDateTime.of(2026, 9, 1, 0, 0);
-        var rapida = esperar(servicio.crear(new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
-                Algoritmo.GRASP, inicio, null, 7L, null, null, 240, null, null)).id());
-        var lenta = esperar(servicio.crear(new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
-                Algoritmo.GRASP, inicio, null, 7L, null, null, 10, null, null)).id());
-        assertEquals(18, rapida.ritmo().ventanas());
-        assertEquals(432, lenta.ritmo().ventanas());
+        var rapida = esperar(servicio.crear(new CrearEjecucionRequest(Escenario.COLAPSO,
+                Algoritmo.GRASP, inicio, 1, 7L, null, null, null, 120, 10)).id());
+        var lenta = esperar(servicio.crear(new CrearEjecucionRequest(Escenario.COLAPSO,
+                Algoritmo.GRASP, inicio, 1, 7L, null, null, null, 20, 10)).id());
+        assertEquals(12, rapida.ritmo().ventanas());
+        assertEquals(72, lenta.ritmo().ventanas());
         assertEquals(rapida.estado(), lenta.estado());
         assertEquals(rapida.resumen(), lenta.resumen());
         assertEquals(rapida.vehiculos(), lenta.vehiculos());
@@ -182,14 +167,14 @@ class EjecucionesServiceTest {
     void pausaReanudaYDetieneConEstadosClaros() throws Exception {
         prepararDatosMinimos();
         servicio = crearServicio();
-        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.OPERACION_DIARIA,
-                Algoritmo.GRASP, LocalDateTime.of(2026, 9, 1, 0, 0), null, 7L, 20)).id();
+        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.COLAPSO,
+                Algoritmo.GRASP, LocalDateTime.of(2026, 9, 1, 0, 0), 1, 7L, 20)).id();
         esperarEstado(id, Estado.EN_CURSO);
-        assertEquals(id, servicio.activas(Escenario.OPERACION_DIARIA).get(0).id());
+        assertEquals(id, servicio.activas(Escenario.COLAPSO).get(0).id());
         assertTrue(servicio.activas(Escenario.PERIODO_5_DIAS).isEmpty());
         var pausada = servicio.pausar(id);
         assertEquals(Estado.PAUSADA, pausada.estado());
-        assertEquals(Estado.PAUSADA, servicio.activas(Escenario.OPERACION_DIARIA).get(0).estado());
+        assertEquals(Estado.PAUSADA, servicio.activas(Escenario.COLAPSO).get(0).estado());
         assertNotNull(pausada.ritmo().transcurridoAlPausarMs());
         Thread.sleep(150);
         int ventana = servicio.consultar(id).ritmo().ventana();
@@ -201,7 +186,7 @@ class EjecucionesServiceTest {
         assertThrows(ApiException.class, () -> servicio.reanudar(UUID.randomUUID()));
         assertEquals(Estado.CANCELADA, servicio.cancelar(id).estado());
         assertEquals(Estado.CANCELADA, esperar(id).estado());
-        assertTrue(servicio.activas(Escenario.OPERACION_DIARIA).isEmpty());
+        assertTrue(servicio.activas(Escenario.COLAPSO).isEmpty());
         assertThrows(ApiException.class, () -> servicio.pausar(id));
     }
 

@@ -157,9 +157,11 @@ public final class Simulador {
     private PlanAverias averias = PlanAverias.vacio();
     private final List<Averia> averiasRegistradasEnVivo = new ArrayList<>();
     private final List<Pedido> pedidosRegistradosEnVivo = new ArrayList<>();
+    private final List<com.paqrap.modelo.Bloqueo> bloqueosRegistradosEnVivo = new ArrayList<>();
     private final Set<String> pedidosEnVivoConocidos = new HashSet<>();
     private LocalDateTime recepcionDesde;
     private LocalDateTime recepcionHasta;
+    private boolean admiteRecepcionAtrasada;
     private boolean permiteEntregasParciales = true;
 
     /** Hasta dónde ya se revisaron las averías; evita aplicar dos veces la misma. */
@@ -273,16 +275,37 @@ public final class Simulador {
         averiasRegistradasEnVivo.add(Objects.requireNonNull(averia));
     }
 
+    /**
+     * Recibe un bloqueo durante la corrida. Se suma al mapa al empezar la vuelta siguiente, en el
+     * hilo que planifica, y esa misma planificación ya lo respeta: las unidades en camino se
+     * redirigen desde la esquina en que las encontró el corte.
+     *
+     * Requiere {@link #conEventosDeBloqueo(MapaBloqueos)} con el mismo mapa que usa el enrutador.
+     */
+    public synchronized void registrarBloqueoEnVivo(com.paqrap.modelo.Bloqueo bloqueo) {
+        bloqueosRegistradosEnVivo.add(Objects.requireNonNull(bloqueo));
+    }
+
     /** El límite avanza antes de calcular: nunca se modifica una ventana ya ejecutada. */
     public synchronized void habilitarPedidosEnVivo(LocalDateTime inicio, LocalDateTime fin) {
         recepcionDesde = inicio;
         recepcionHasta = fin;
     }
 
+    /**
+     * Admite pedidos con una recepción anterior al próximo corte, como en la operación día a día,
+     * donde el empleado registra «ahora» mientras el servidor ya calculó hasta unos segundos por
+     * delante. El pedido no reescribe lo ejecutado: entra a la cola en la vuelta siguiente y su
+     * plazo se cuenta desde la recepción registrada.
+     */
+    public synchronized void admitiendoRecepcionAtrasada() {
+        admiteRecepcionAtrasada = true;
+    }
+
     public synchronized void validarPedidoEnVivo(Pedido pedido) {
         if (recepcionDesde == null || recepcionHasta == null
                 || !recepcionDesde.isBefore(recepcionHasta)
-                || pedido.getFechaRegistro().isBefore(recepcionDesde)
+                || (!admiteRecepcionAtrasada && pedido.getFechaRegistro().isBefore(recepcionDesde))
                 || !pedido.getFechaRegistro().isBefore(recepcionHasta)) {
             throw new IllegalArgumentException("La recepción debe estar desde " + recepcionDesde
                     + " hasta antes de " + recepcionHasta + ". Use el próximo corte de la corrida.");
@@ -399,6 +422,10 @@ public final class Simulador {
 
             LocalDateTime corte;
             synchronized (this) {
+                if (!bloqueosRegistradosEnVivo.isEmpty()) {
+                    bloqueos.agregar(List.copyOf(bloqueosRegistradosEnVivo));
+                    bloqueosRegistradosEnVivo.clear();
+                }
                 if (!pedidosRegistradosEnVivo.isEmpty()) {
                     porLlegar.addAll(pedidosRegistradosEnVivo);
                     pedidosRegistradosEnVivo.clear();
@@ -511,7 +538,7 @@ public final class Simulador {
                     entregasPorDia.merge(entregas.get(i).llegada().toLocalDate(), 1, Integer::sum);
                 }
 
-                partirLosQueNadiePudoTomar(plan, pendientes, unidades);
+                partirLosQueNadiePudoTomar(plan, pendientes, unidades, estado);
             }
 
             retornarUnidades(reloj, corte, unidades, inventario, cargaDeLaUnidad,
@@ -789,7 +816,8 @@ public final class Simulador {
             if (medianoche.isBefore(corte) && mantenimiento.enMantenimiento(id, medianoche)) {
                 finPermitido = medianoche;
             }
-            Avance avance = avanzar(unidad.getUbicacion(), destino.getUbicacion(), salida, finPermitido, unidad);
+            Avance avance = avanzar(unidad.getUbicacion(), destino.getUbicacion(), salida, finPermitido, unidad,
+                    finPermitido.equals(corte));
             if (avance.kilometros() <= 0 && !avance.llego()) continue;
             acumulado.sumar(avance.kilometros(), unidad.getCostoPorKm());
             int carga = unidad.getCargaABordo();
@@ -913,6 +941,24 @@ public final class Simulador {
             LocalDateTime corte,
             Vehiculo unidad
     ) {
+        return avanzar(origen, destino, salida, corte, unidad, true);
+    }
+
+    /**
+     * @param terminaLaCuadra si el corte encuentra a la unidad a mitad de una cuadra, la termina:
+     *     queda en la esquina siguiente, ocupada hasta la hora en que llega. Sin esto el tramo ya
+     *     recorrido se perdía en cada corte, y con cortes más cortos que una cuadra (los 20 s de la
+     *     operación día a día; un auto tarda 1,5 min por cuadra) la unidad nunca salía. Es falso
+     *     cuando el límite es duro, como la medianoche de un mantenimiento.
+     */
+    private Avance avanzar(
+            Ubicacion origen,
+            Ubicacion destino,
+            LocalDateTime salida,
+            LocalDateTime corte,
+            Vehiculo unidad,
+            boolean terminaLaCuadra
+    ) {
         if (origen.equals(destino)) {
             return new Avance(origen, salida, 0.0, true);
         }
@@ -927,8 +973,10 @@ public final class Simulador {
         if (!llegada.isAfter(corte)) {
             return new Avance(destino, llegada, kilometros, true);
         }
-        return hastaDondeLlego(origen, destino, salida, corte, unidad);
+        return hastaDondeLlego(origen, destino, salida, corte, unidad, terminaLaCuadra);
     }
+
+    private static final double UN_SEGUNDO_EN_HORAS = 1.0 / 3600;
 
     /** Recorre el camino esquina por esquina y se detiene en la última que alcanzó antes del corte. */
     private Avance hastaDondeLlego(
@@ -936,7 +984,8 @@ public final class Simulador {
             Ubicacion destino,
             LocalDateTime salida,
             LocalDateTime corte,
-            Vehiculo unidad
+            Vehiculo unidad,
+            boolean terminaLaCuadra
     ) {
         List<Ubicacion> camino = distancias.camino(
                 origen, destino, salida, unidad.getVelocidadKmH());
@@ -951,16 +1000,24 @@ public final class Simulador {
 
         for (int i = 1; i < camino.size(); i++) {
             LocalDateTime siguiente = Turnos.avanzar(instante, horasPorCuadra);
-            if (siguiente.isAfter(corte)) {
+            boolean despuesDelCorte = siguiente.isAfter(corte);
+            // Solo termina la cuadra si de verdad avanzó en ella antes del corte: no si el
+            // refrigerio la tenía detenida desde la esquina.
+            if (despuesDelCorte && !(terminaLaCuadra && !Turnos.avanzar(instante, UN_SEGUNDO_EN_HORAS).isAfter(corte))) {
                 break;
             }
             posicion = camino.get(i);
             instante = siguiente;
             kilometros += Ciudad.KM_POR_ARISTA;
+            if (despuesDelCorte) {
+                break;
+            }
         }
 
-        boolean llego = posicion.equals(destino);
-        return new Avance(posicion, llego ? instante : corte, kilometros, llego);
+        // Si la esquina terminada es el destino, la llegada es posterior al corte: se registra en
+        // el corte siguiente, cuando la unidad ya está allí (origen igual a destino).
+        boolean llego = posicion.equals(destino) && !instante.isAfter(corte);
+        return new Avance(posicion, terminaLaCuadra || llego ? instante : corte, kilometros, llego);
     }
 
     /** Hasta dónde y hasta cuándo avanzó una unidad dentro de un salto del reloj. */
@@ -980,22 +1037,40 @@ public final class Simulador {
      * que pide el pedido: así la primera mitad entra justa en la unidad más grande que quedaba y
      * el resto queda chico, que es el reparto que menos visitas genera.
      *
-     * Un pedido sin asignar por falta de tiempo y no de espacio no se toca: partirlo solo le
-     * sumaría otra hora de acondicionamiento y lo alejaría más de su plazo.
+     * Un pedido que sí cabe en alguna unidad pero quedó sin asignar (las que pueden llevarlo
+     * entero están ocupadas y no llegan a tiempo) se parte a la medida de las unidades que este
+     * plan dejó libres y que alcanzan a entregarla en plazo: la mayor de esas capacidades por
+     * debajo de lo que pide. Así una moto o una
+     * bicicleta desocupada puede llevarse una parte en lugar de mirar cómo vence el pedido. No
+     * suma acondicionamiento: solo la primera parte de un pedido paga esa hora. Cada corte parte
+     * una vez más, de modo que en pocos cortes las partes se ajustan a lo que hay libre.
      */
     private void partirLosQueNadiePudoTomar(
             Solucion plan,
             List<Pedido> pendientes,
-            Map<String, Vehiculo> unidades
+            Map<String, Vehiculo> unidades,
+            EstadoOperacion estado
     ) {
         if (!permiteEntregasParciales || plan.getPedidosNoAsignados().isEmpty()) {
             return;
         }
 
+        Set<String> conViajes = new HashSet<>();
+        for (Ruta ruta : plan.getRutas()) {
+            if (!ruta.estaVacia()) {
+                conViajes.add(ruta.getVehiculo().getId());
+            }
+        }
         int mayorCapacidad = 0;
+        // Una unidad libre por capacidad y esquina basta: las demás iguales darían lo mismo.
+        Map<String, Vehiculo> libres = new LinkedHashMap<>();
         for (Vehiculo unidad : unidades.values()) {
             if (unidad.getEstado().admiteAsignacion()) {
                 mayorCapacidad = Math.max(mayorCapacidad, unidad.getCapacidad());
+                if (!conViajes.contains(unidad.getId())) {
+                    libres.putIfAbsent(unidad.getCapacidad() + "@" + unidad.getUbicacion()
+                            + "@" + unidad.getVelocidadKmH(), unidad);
+                }
             }
         }
         if (mayorCapacidad == 0) {
@@ -1003,12 +1078,40 @@ public final class Simulador {
         }
 
         for (Pedido sinAsignar : plan.getPedidosNoAsignados()) {
-            if (sinAsignar.getCantidad() <= mayorCapacidad || !pendientes.contains(sinAsignar)) {
+            if (!pendientes.contains(sinAsignar)) {
+                continue;
+            }
+            int cantidad = sinAsignar.getCantidad();
+            int corte = 0;
+            if (cantidad > mayorCapacidad) {
+                corte = mayorCapacidad;
+            } else {
+                for (Vehiculo libre : libres.values()) {
+                    int capacidad = libre.getCapacidad();
+                    if (capacidad < cantidad && capacidad > corte
+                            && llegaATiempo(libre, sinAsignar.partirEn(capacidad).get(0), estado)) {
+                        corte = capacidad;
+                    }
+                }
+            }
+            if (corte == 0) {
                 continue;
             }
             pendientes.remove(sinAsignar);
-            pendientes.addAll(sinAsignar.partirEn(mayorCapacidad));
+            pendientes.addAll(sinAsignar.partirEn(corte));
         }
+    }
+
+    /** Si la unidad, saliendo ahora y cargando en algún almacén, entregaría esa parte en plazo. */
+    private boolean llegaATiempo(Vehiculo unidad, Pedido parte, EstadoOperacion estado) {
+        for (Almacen almacen : estado.getAlmacenes()) {
+            Ruta prueba = new Ruta("PRUEBA-" + unidad.getId(), almacen, unidad);
+            prueba.insertarPedido(0, parte);
+            if (evaluador.evaluarRuta(prueba, estado.getReloj()).factible()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

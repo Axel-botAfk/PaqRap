@@ -37,6 +37,22 @@ class EnrutadorBloqueosTest {
     }
 
     @Test
+    void unBloqueoAgregadoEnVivoInvalidaLosRecorridosGuardados() {
+        MapaBloqueos mapa = new MapaBloqueos(List.of());
+        EnrutadorBloqueos enrutador = new EnrutadorBloqueos(mapa);
+        assertEquals(6.0, enrutador.calcularKm(CENTRAL, AL_NORTE, AHORA, BICICLETA));
+
+        int version = mapa.version();
+        mapa.agregar(muro().getBloqueos());
+
+        assertTrue(mapa.version() != version);
+        assertTrue(mapa.estaBloqueado(new Ubicacion(27, 17), AHORA));
+        assertEquals(12.0, enrutador.calcularKm(CENTRAL, AL_NORTE, AHORA, BICICLETA),
+                "el camino recto ya no sirve: rodea el muro por x=24 o x=30");
+        assertEquals(PERIODO.atDay(8).atTime(15, 0), mapa.proximoCambioDesde(AHORA));
+    }
+
+    @Test
     void sinBloqueosDebeCoincidirConLaDistanciaManhattan() {
         EnrutadorBloqueos enrutador = new EnrutadorBloqueos(MapaBloqueos.vacio());
 

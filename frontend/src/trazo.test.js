@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { posicionEnTrayecto, posicionContinuaEnTrayecto, prepararTrayectos, cargaEnTrayecto, orientacionEnTrayecto, tramosDeRuta,
-  trazosConRecorrido, segmentosEnInstante, rutaFinalizadaEn } from './mapa.js';
+  trazosConRecorrido, segmentosEnInstante, rutaFinalizadaEn, proximaParadaDeUnidad,
+  tramosHastaParada } from './mapa.js';
 import { aMs } from './reloj.js';
 
 // Ruta del plan desde el central (27,14) a dos clientes; el simulador informa que la unidad
@@ -162,4 +163,20 @@ test('la ruta se atenúa después del fin de entrega, nunca durante el servicio'
     { ubicacion: { x: 1, y: 0 }, instante: '2026-09-01T02:31:00', hito: 'ENTREGA', pedidoId: 'P-2' }
   ] }], aMs).get('TA01');
   assert.equal(rutaFinalizadaEn(sinAcondicionamiento, soloEntrega, aMs('2026-09-01T02:31:00')), true);
+});
+
+test('al seguir una unidad solo queda el tramo hasta su próxima parada pendiente', () => {
+  const p1 = { id: 'a', destino: { x: 2, y: 0 } };
+  const p2 = { id: 'b', destino: { x: 2, y: 3 } };
+  const rutas = [{ id: 'R1', vehiculoId: 'V', paradas: [p1, p2] }];
+  const estados = new Map([['a', 'ENTREGADO']]);
+  const proxima = proximaParadaDeUnidad(rutas, 'V', p => estados.get(p.id) || 'PLANIFICADO');
+  assert.equal(proxima.parada.id, 'b');
+  assert.equal(proxima.orden, 2);
+  const detalles = [
+    { camino: [{ x: 0, y: 0 }, { x: 2, y: 0 }], origenMs: 0, destinoMs: 10 },
+    { camino: [{ x: 2, y: 0 }, { x: 2, y: 3 }], origenMs: 10, destinoMs: 20 },
+    { camino: [{ x: 2, y: 3 }, { x: 5, y: 3 }] }];
+  assert.deepEqual(tramosHastaParada(detalles, p2.destino, 12), [detalles[1]]);
+  assert.equal(proximaParadaDeUnidad(rutas, 'V', () => 'ENTREGADO'), null);
 });

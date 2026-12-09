@@ -22,7 +22,7 @@ export function fechaReloj(valor) {
 }
 
 /** Solo hora y minuto: en la lista de unidades el día ya lo da el reloj de la corrida. */
-const FORMATO_SOLO_HORA = new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit' });
+const FORMATO_SOLO_HORA = new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function hora(valor) {
   if (!valor) return '—';

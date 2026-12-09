@@ -82,3 +82,34 @@ export function rutasDeEnvioEnMapa(filas, seleccion, rutasVisibles) {
   }
   return { fracciones, rutas: [...rutas], sinRutaVisible };
 }
+
+/**
+ * Identificadores de producto de un envío. El caso maneja un único producto (P) y solo publica
+ * cantidades, así que cada unidad se numera dentro de su envío original: P-<envío>-01, -02…
+ * Las fracciones se numeran en orden de su ID, para que el rango no cambie entre cortes.
+ */
+/** Rótulo corto de un pedido: los registrados a mano llevan un UUID que no cabe en una línea. */
+export function etiquetaPedido(id) {
+  const texto = String(id ?? '');
+  const manual = /^(MAN-)([0-9a-f]{6})[0-9a-f]{2}-[0-9a-f-]{27}$/i.exec(texto);
+  return manual ? `${manual[1]}${manual[2]}` : texto;
+}
+
+export function identificadoresDeProductos(idOriginal, fracciones) {
+  const ordenadas = [...(fracciones || [])].sort((a, b) =>
+    String(a.id).localeCompare(String(b.id), 'es', { numeric: true }));
+  const total = ordenadas.reduce((n, f) => n + (Number(f.cantidad) || 0), 0);
+  const ancho = Math.max(2, String(total).length);
+  const id = n => `P-${etiquetaPedido(idOriginal)}-${String(n).padStart(ancho, '0')}`;
+  const rangos = new Map();
+  let siguiente = 1;
+  for (const fraccion of ordenadas) {
+    const cantidad = Number(fraccion.cantidad) || 0;
+    if (cantidad <= 0) { rangos.set(fraccion.id, ''); continue; }
+    const desde = siguiente, hasta = siguiente + cantidad - 1;
+    siguiente = hasta + 1;
+    rangos.set(fraccion.id, desde === hasta ? id(desde)
+      : `${id(desde)} … ${String(hasta).padStart(ancho, '0')}`);
+  }
+  return rangos;
+}

@@ -6,9 +6,11 @@ import { averiasEn } from './averias.js';
 import { pedidosEnInstante } from './pedidosEnVivo.js';
 import { aIso, aMs, crearRelojAnclado, desfaseConServidor, transcurridoObjetivo,
   tiempoRealTranscurrido } from './reloj.js';
-import { DURACION_5_DIAS_MIN } from './formato.js';
+import { DURACION_5_DIAS_MIN, numero } from './formato.js';
 import BarraSuperior from './components/BarraSuperior.jsx';
 import ResumenEstado from './components/ResumenEstado.jsx';
+import IconoUI from './components/IconoUI.jsx';
+import AyudaInicial, { ayudaPendiente } from './components/AyudaInicial.jsx';
 import BarraLateral from './components/BarraLateral.jsx';
 import { ESCENARIO_DE_SECCION, TITULOS_SECCION, seccionActiva } from './secciones.js';
 import Riel from './components/Riel.jsx';
@@ -137,6 +139,7 @@ export default function App() {
   const [medicionInicio, setMedicionInicio] = useState(null);
   const estadoPrevio = useRef(null);
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [ayudaAbierta, setAyudaAbierta] = useState(ayudaPendiente);
   const [rielAbierto, setRielAbierto] = useState(true);
   // Lugar de la cabecera donde el mapa pone sus controles, para no taparse con ellos.
   const [ranuraControles, setRanuraControles] = useState(null);
@@ -867,14 +870,6 @@ export default function App() {
     finally { accionCorrida.current = false; setOcupado(false); }
   }
 
-  async function cargarBloqueos(nombre, texto) {
-    const corridaId = idActual.current;
-    if (!corridaId) throw new Error('No hay una operación activa.');
-    const resultado = await api.registrarBloqueos(corridaId, nombre, texto);
-    setBloqueosOperacion(await api.bloqueos(corridaId));
-    return resultado;
-  }
-
   function registrarAveria(evento) {
     evento.preventDefault();
     return registrarAveriaEn(unidadAveriada, tipoAveria);
@@ -916,7 +911,7 @@ export default function App() {
   const configuracion = {
     escenario, setEscenario: cambiarEscenario, detalle, limites,
     dia, setDia, hora, setHora, horizonte, setHorizonte,
-    bloqueosOperacion, alCargarBloqueos: cargarBloqueos, alReiniciarOperacion: reiniciarOperacion,
+    alReiniciarOperacion: reiniciarOperacion,
     unidadAveriada, setUnidadAveriada, tipoAveria, setTipoAveria,
     flota: flotaParaAveria, alIniciar: iniciar, alElegirCorrida: elegirCorrida,
     corridasActivas, consultandoCorridas, crearIndependiente,
@@ -931,8 +926,7 @@ export default function App() {
   return <div className={`app ui-encuadrada ${menuAbierto ? '' : 'mini'} ${enMapa ? 'mapview' : ''} ${vista === 'operacion' ? 'vista-operacion' : ''} ${enMapa && rielAbierto ? 'con-riel' : ''}`}>
     <BarraSuperior titulo={TITULOS_SECCION[seccionActiva(vista, escenario)]} menuAbierto={menuAbierto} ejecucion={ejecucion}
       alAlternarMenu={() => setMenuAbierto(!menuAbierto)} enMapa={enMapa}
-      estadoOperacion={<ResumenEstado vehiculos={vehiculosDelInstante} inventario={inventarioDelInstante}
-        mapaDatos={mapaVista} umbrales={umbrales} habilitado={!!ejecucion} />}
+      alAyuda={() => setAyudaAbierta(true)}
       alRanuraControles={setRanuraControles} />
 
     <BarraLateral vista={vista} escenario={escenario} alCambiar={cambiarSeccion} />
@@ -958,6 +952,7 @@ export default function App() {
           stockDelInstante={!!inventarioDelInstante} averias={averias}
           alRegistrarAveria={corriendo && !ocupado ? registrarAveriaEn : null}
           unidadSeleccionada={unidadSeleccionada} alSeleccionarUnidad={setUnidadSeleccionada}
+          alDejarDeSeguir={() => { setUnidadSeleccionada(null); setRutaSeleccionada(null); }}
           almacenSeleccionado={almacenSeleccionado} alSeleccionarAlmacen={setAlmacenSeleccionado}
           umbrales={umbrales} enVivo={modoVivo} trayectosEnVivo={modoVivo ? ejecucion.trayectos || LISTA_VACIA : null}
           trayectosDelInstante={planReproducido?.trayectos || LISTA_VACIA}
@@ -971,6 +966,15 @@ export default function App() {
           }} alCambiarPaso={setPasoMs}
           instante={instanteReproducido || (dia ? `${dia}T${hora}:00` : null)}
           mostrarIndicadores={!!ejecucion}
+          indicadores={<>
+            <ResumenEstado vehiculos={vehiculosDelInstante} inventario={inventarioDelInstante}
+              mapaDatos={mapaVista} umbrales={umbrales} habilitado={!!ejecucion} />
+            {indicadoresPedidos.map(dato => <div key={dato.clave} className="kpi-producto"
+              data-alerta={dato.alerta ? '' : undefined}
+              title={`${dato.titulo} ${numero(dato.pedidos)} pedido(s).`}>
+              <IconoUI nombre={dato.icono} size={13} /><span>{dato.etiqueta}</span><b>{numero(dato.productos)}</b>
+            </div>)}
+          </>}
           ranuraControles={ranuraControles} />
         {seleccionEnvio && <div className="envio-en-mapa" role="status">
           <span><b>{seleccionEnvio.tipo === 'original' ? 'Envío' : 'Fracción'} {seleccionEnvio.id}</b>
@@ -1006,9 +1010,9 @@ export default function App() {
           umbrales={umbrales} estadosPedido={estadosPedido}
           alVerReporte={() => setReporteAbierto(true)}
           medicionInicio={medicionInicio?.id === id ? medicionInicio : null}
-          indicadoresPedidos={indicadoresPedidos} pedidosDelInstante={pedidosDelInstante}
-          alAbrirPedidos={() => cambiarVista('pedidos')} />
+          pedidosDelInstante={pedidosDelInstante} />
       </Riel>
+      {ayudaAbierta && <AyudaInicial alCerrar={() => setAyudaAbierta(false)} />}
       {reporteAbierto && ejecucion && <ReportePlan ejecucion={ejecucion} planes={planes}
         alCerrar={() => setReporteAbierto(false)} />}
     </div>}

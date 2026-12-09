@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enviosEn, ventanaDeEnvios, agruparOriginales, rutasDeEnvioEnMapa } from './envios.js';
+import { enviosEn, ventanaDeEnvios, agruparOriginales, rutasDeEnvioEnMapa,
+  identificadoresDeProductos, etiquetaPedido } from './envios.js';
 const hora = h => `2026-09-01T${h}:00:00`;
 const pedido = (id, cantidad) => ({ id, idOriginal: 'P', cantidad,
   fechaRegistro: hora('08'), destino: { x: 2, y: 3 } });
@@ -122,4 +123,19 @@ test('el detalle original reemplaza el pedido completo por sus fracciones sin du
   const filas = enviosEn([original, dividido], hora('10'));
   assert.deepEqual(filas.map(f => f.id).sort(), ['Pa', 'Pb']);
   assert.equal(agruparOriginales(filas)[0].productos, 10);
+});
+
+test('los productos de un envío se numeran en orden de fracción y sin solaparse', () => {
+  const rangos = identificadoresDeProductos('412', [
+    { id: '412-2', cantidad: 4 }, { id: '412-1', cantidad: 8 }, { id: '412-3', cantidad: 1 }]);
+  assert.equal(rangos.get('412-1'), 'P-412-01 … 08');
+  assert.equal(rangos.get('412-2'), 'P-412-09 … 12');
+  assert.equal(rangos.get('412-3'), 'P-412-13');
+});
+
+test('los pedidos registrados a mano se rotulan con un prefijo corto de su UUID', () => {
+  assert.equal(etiquetaPedido('MAN-0cc44acb-a155-3361-a36c-c9cc1b0b5f70'), 'MAN-0cc44a');
+  assert.equal(etiquetaPedido('412'), '412');
+  const rangos = identificadoresDeProductos('MAN-0cc44acb-a155-3361-a36c-c9cc1b0b5f70', [{ id: 'f1', cantidad: 2 }]);
+  assert.equal(rangos.get('f1'), 'P-MAN-0cc44a-01 … 02');
 });

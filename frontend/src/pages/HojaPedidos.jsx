@@ -8,6 +8,7 @@ import PedidoSeguimiento from './PedidoSeguimiento.jsx';
 import IconoUI from '../components/IconoUI.jsx';
 import EnviosOriginales from './EnviosOriginales.jsx';
 import PedidosManualesLista from './PedidosManualesLista.jsx';
+import HojaBloqueos from './HojaBloqueos.jsx';
 
 const ETIQUETA = {
   PLANIFICADO: ['Planificado', 'n'], EN_RUTA: ['En ruta', 'a'],
@@ -17,7 +18,8 @@ const ETIQUETA = {
 const PESTANAS = [
   ['registrados', 'Pedidos registrados'],
   ['nuevo', 'Registrar pedido'],
-  ['masiva', 'Carga masiva']
+  ['masiva', 'Carga masiva'],
+  ['bloqueos', 'Bloqueos']
 ];
 
 const LIMITE = 100;
@@ -96,6 +98,9 @@ export default function HojaPedidos({ ejecucion, estadosPedido, planes, periodo,
     {pestana === 'masiva' && (enOperacion
       ? <PedidoCargaOperacion operacion={operacion} alActualizarDatos={actualizarDatos} />
       : <CargaMasiva fuente={fuente} periodo={periodo} alActualizarDatos={actualizarDatos} />)}
+
+    {pestana === 'bloqueos' && <HojaBloqueos enOperacion={enOperacion} operacion={operacion}
+      fuente={fuente} periodo={periodo} alActualizarDatos={actualizarDatos} />}
 
     {pestana === 'registrados' && (enSeguimiento
       ? <PedidoSeguimiento pedido={enSeguimiento} planes={planes}

@@ -793,16 +793,20 @@ export default function App() {
     finally { setOcupado(false); }
   }
 
-  async function registrarAveria(evento) {
-    evento.preventDefault();
-    if (!id || !unidadAveriada) return;
+  async function registrarAveriaEn(unidadId, tipo) {
+    if (!id || !unidadId || !corriendo || ocupado) return;
     setOcupado(true);
     try {
-      await api.registrarAveria(id, { unidadId: unidadAveriada, tipo: tipoAveria });
+      await api.registrarAveria(id, { unidadId, tipo });
       setAverias(await api.averias(id));
-      setAviso(`Avería registrada para ${unidadAveriada}; se aplica en el siguiente corte y sus pedidos se replanifican.`);
+      setAviso(`Avería registrada para ${unidadId}; se aplica en el siguiente corte y sus pedidos se replanifican.`);
     } catch (e) { setError(e.message); }
     finally { setOcupado(false); }
+  }
+
+  function registrarAveria(evento) {
+    evento.preventDefault();
+    return registrarAveriaEn(unidadAveriada, tipoAveria);
   }
 
   async function controlarCorrida(accion) {
@@ -887,6 +891,7 @@ export default function App() {
           modoOperacion={vista === 'operacion'} transcurridoMs={tiempoRealMs}
           ahoraReal={ahora}
           stockDelInstante={!!inventarioDelInstante} averias={averias}
+          alRegistrarAveria={corriendo && !ocupado ? registrarAveriaEn : null}
           unidadSeleccionada={unidadSeleccionada} alSeleccionarUnidad={setUnidadSeleccionada}
           almacenSeleccionado={almacenSeleccionado} alSeleccionarAlmacen={setAlmacenSeleccionado}
           umbrales={umbrales} enVivo={modoVivo} trayectosEnVivo={modoVivo ? ejecucion.trayectos || LISTA_VACIA : null}

@@ -59,7 +59,7 @@ export default function DibujoVehiculo({ tipo, semaforo = false }) {
 }
 
 const OSCURO = '#1e293b';
-const LUZ = 'var(--luz, #8f9aac)';
+const LUZ = 'var(--luz, #c3cad5)';
 
 /**
  * Silueta para el semáforo de carga: el cuerpo entero toma el color con un contorno oscuro, para que
@@ -69,11 +69,13 @@ const LUZ = 'var(--luz, #8f9aac)';
 function SiluetaSemaforo({ tipo }) {
   switch (tipo) {
     case 'AUTO':
-      return <g strokeLinejoin="round">
+      // Techo, capó y maletero van del color de la carga; solo una línea de parabrisas marca el frente.
+      return <g strokeLinejoin="round" strokeLinecap="round" transform="translate(16 0) scale(1.3 1) translate(-16 0)">
         <path d="M13 2.5Q16 1 19 2.5L21.3 5.6Q23 8.1 23 12v12.5q0 5.7-4.2 6.1h-5.6Q9 30.2 9 24.5V12q0-3.9 1.7-6.4Z"
-          fill={LUZ} stroke={OSCURO} strokeWidth="1.8" />
-        <path d="M11.6 8.4Q16 7.1 20.4 8.4l-.8 3.7Q16 11.3 12.4 12.1Z" fill={OSCURO} opacity=".7" />
-        <path d="M11.7 22.9Q16 24 20.3 22.9l-.7 3.5Q16 27.2 12.4 26.4Z" fill={OSCURO} opacity=".7" />
+          fill={LUZ} stroke={OSCURO} strokeWidth="1.3" />
+        <path d="M11.9 9.6Q16 8.4 20.1 9.6" fill="none" stroke={OSCURO} strokeWidth="1.5" opacity=".75" />
+        <path d="M12.3 24.6Q16 25.6 19.7 24.6" fill="none" stroke={OSCURO} strokeWidth="1.2" opacity=".6" />
+        <path d="M9 12.6 7.4 13.6v2.6L9 15.8Zm14 0 1.6 1v2.6L23 15.8Z" fill={OSCURO} />
       </g>;
     case 'MOTO':
       return <g transform="rotate(-90 16 16)" strokeLinecap="round" strokeLinejoin="round" stroke={OSCURO}>

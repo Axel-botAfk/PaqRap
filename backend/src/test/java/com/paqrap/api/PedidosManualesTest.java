@@ -81,4 +81,33 @@ class PedidosManualesTest {
         assertEquals(1, datos.periodo("203108").pedidos());
         assertEquals(1, datos.cargar(fecha.plusMonths(1), 1).ventas().size());
     }
+
+    /**
+     * Un archivo de prueba subido a la operación día a día (o un alta hecha dentro de una
+     * simulación) no puede aparecer después en otra corrida del mismo mes, ni tras reiniciar.
+     */
+    @Test void lasAltasDeUnaCorridaNoEntranALasCorridasNuevas() throws Exception {
+        Files.writeString(carpeta.resolve("ventas.203107.txt"), "01d08h00m:27,15,cBase,3,36\n");
+        Files.writeString(carpeta.resolve("bloqueo.3107.txt"), "");
+        Path cargasDir = carpeta.resolve("cargas");
+        var manuales = new PedidosManuales(cargasDir.toString());
+        var fecha = LocalDateTime.of(2031, 7, 1, 8, 0);
+        UUID operacion = UUID.randomUUID();
+        var deLaOperacion = manuales.guardar(solicitud(UUID.randomUUID(), fecha, operacion));
+        var deUnArchivo = manuales.guardarVarios(java.util.List.of(
+                solicitud(UUID.randomUUID(), fecha.plusMinutes(5), operacion))).get(0);
+        var paraLaSiguiente = manuales.guardar(solicitud(UUID.randomUUID(), fecha.plusMinutes(9), null));
+
+        for (var store : java.util.List.of(manuales, new PedidosManuales(cargasDir.toString()))) {
+            var datos = new DatosConPedidosManuales(
+                    new DatosConCargas(new DatosService(carpeta.toString()), new CargasDePedidos("")), store);
+            var ids = datos.cargar(fecha, 1).ventas().stream().map(p -> p.getId()).toList();
+            assertTrue(ids.contains(paraLaSiguiente.getId()));
+            assertFalse(ids.contains(deLaOperacion.getId()), "alta hecha dentro de otra corrida");
+            assertFalse(ids.contains(deUnArchivo.getId()), "archivo subido a otra corrida");
+            assertEquals(2, datos.periodo("203107").pedidos());
+            // La lista del mes sigue mostrando todas las altas, también las de la operación.
+            assertEquals(3, store.delMes(YearMonth.of(2031, 7)).size());
+        }
+    }
 }

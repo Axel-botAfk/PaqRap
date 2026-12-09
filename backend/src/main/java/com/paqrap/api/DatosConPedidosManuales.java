@@ -11,7 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 
-/** Los pedidos individuales se suman tanto a MySQL como a los archivos/cargas mensuales. */
+/**
+ * Las altas individuales registradas fuera de toda corrida se suman tanto a MySQL como a los
+ * archivos/cargas mensuales. Las registradas dentro de una corrida son solo de esa corrida.
+ */
 final class DatosConPedidosManuales implements DatosFuente {
     private final DatosFuente base;
     private final PedidosManuales manuales;
@@ -24,13 +27,13 @@ final class DatosConPedidosManuales implements DatosFuente {
     @Override public String tipo() { return base.tipo(); }
     @Override public List<String> periodos() {
         var meses = new TreeSet<>(base.periodos());
-        for (Pedido p : manuales.todos()) meses.add(DatosConCargas.aaaamm(YearMonth.from(p.getFechaRegistro())));
+        for (Pedido p : manuales.paraCorridasNuevas()) meses.add(DatosConCargas.aaaamm(YearMonth.from(p.getFechaRegistro())));
         return List.copyOf(meses);
     }
 
     @Override public ApiModels.PeriodoVista periodo(String valor) {
         YearMonth mes = DatosService.parsearPeriodo(valor);
-        var extra = manuales.delMes(mes);
+        var extra = manuales.paraCorridasNuevasDelMes(mes);
         if (extra.isEmpty()) return base.periodo(valor);
         ApiModels.PeriodoVista anterior = base.periodos().contains(valor) ? base.periodo(valor) : null;
         var entorno = base.entorno(mes);
@@ -44,14 +47,14 @@ final class DatosConPedidosManuales implements DatosFuente {
     }
 
     @Override public ApiModels.MapaDatosVista mapa(String valor) {
-        if (manuales.delMes(DatosService.parsearPeriodo(valor)).isEmpty()) return base.mapa(valor);
+        if (manuales.paraCorridasNuevasDelMes(DatosService.parsearPeriodo(valor)).isEmpty()) return base.mapa(valor);
         return new ApiModels.MapaDatosVista(base.almacenes().stream().map(Vistas::almacen).toList(),
                 base.entorno(DatosService.parsearPeriodo(valor)).bloqueos().stream().map(Vistas::bloqueo).toList());
     }
 
     @Override public DatosEntrada cargar(LocalDateTime inicio, int dias) {
         var meses = com.paqrap.datos.DatosReales.mesesQueCubren(inicio, dias);
-        if (meses.stream().allMatch(m -> manuales.delMes(m).isEmpty())) return base.cargar(inicio, dias);
+        if (meses.stream().allMatch(m -> manuales.paraCorridasNuevasDelMes(m).isEmpty())) return base.cargar(inicio, dias);
         List<Pedido> pedidos = new ArrayList<>();
         List<com.paqrap.modelo.Bloqueo> bloqueos = new ArrayList<>();
         PlanMantenimiento mantenimiento = PlanMantenimiento.vacio();
@@ -60,7 +63,7 @@ final class DatosConPedidosManuales implements DatosFuente {
             DatosEntrada entrada = disponibles.contains(DatosConCargas.aaaamm(mes))
                     ? base.cargar(mes.atDay(1).atStartOfDay(), mes.lengthOfMonth()) : base.entorno(mes);
             pedidos.addAll(entrada.ventas());
-            pedidos.addAll(manuales.delMes(mes));
+            pedidos.addAll(manuales.paraCorridasNuevasDelMes(mes));
             bloqueos.addAll(entrada.bloqueos());
             mantenimiento = mantenimiento.mas(entrada.mantenimiento());
         }

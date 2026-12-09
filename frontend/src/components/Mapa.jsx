@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ANCHO, ALTO, xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
+import { xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
   prepararTrayectos, posicionEnTrayecto, posicionContinuaEnTrayecto, cargaEnTrayecto, trazosConRecorrido,
   segmentosEnInstante, retornosEnInstante, rutaFinalizadaEn, orientacionEnTrayecto, orientacionEnFotogramas,
   giroMasCorto, actividadDeUnidad } from '../mapa.js';
@@ -20,17 +20,15 @@ import { estadoDeCarga as nivelDeCarga, estadoDeGrupo as nivelDeGrupo, etiquetas
   NIVELES_CARGA } from '../carga.js';
 import { UMBRALES_POR_OMISION } from '../umbrales.js';
 import { averiasEn, averiaDeGrupo, ETIQUETAS_AVERIA } from '../averias.js';
-import { encuadreCiudad as encuadre, VISTA_CIUDAD } from '../vistaMapa.js';
+import { encuadreCiudad as encuadre, vistaCiudad } from '../vistaMapa.js';
+import { useDimensionesMapa } from '../useDimensionesMapa.js';
 
 const LISTA_VACIA = [];
 
-// La retícula (70 × 50 km en el caso) se dibuja a 10 unidades por km.
-const LIENZO_ANCHO = ANCHO * 10;
-const LIENZO_ALTO = ALTO * 10;
+// La retícula (70 × 50 km en el caso, editable) se dibuja a 10 unidades por km.
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 8;
 const DURACION_ZOOM_MS = 250;
-const VISTA_INICIAL = VISTA_CIUDAD;
 
 const TIPOS_FLOTA = [['AUTO', 'Auto'], ['MOTO', 'Moto'], ['BICICLETA', 'Bicicleta'], ['CAMION', 'Camión']];
 const TIPOS_CON_GIRO = new Set(['AUTO', 'MOTO', 'BICICLETA']);
@@ -81,7 +79,19 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const ETIQUETAS_CARGA = etiquetasDeCarga(umbrales.carga);
   const [rutaEnFoco, setRutaEnFoco] = useState(null);
   const rutasDelEnvio = new Set(rutasEnvioSeleccionadas);
+  // El mapa se puede cambiar en caliente: al hacerlo se vuelve a pintar y se encuadra la ciudad entera.
+  const { ancho: anchoMapa, alto: altoMapa } = useDimensionesMapa();
+  const LIENZO_ANCHO = anchoMapa * 10;
+  const LIENZO_ALTO = altoMapa * 10;
+  const VISTA_INICIAL = useMemo(() => vistaCiudad(), [anchoMapa, altoMapa]);
   const [vista, setVista] = useState(VISTA_INICIAL);
+  const dimensionesVistas = useRef(`${anchoMapa}x${altoMapa}`);
+  useEffect(() => {
+    const clave = `${anchoMapa}x${altoMapa}`;
+    if (dimensionesVistas.current === clave) return;
+    dimensionesVistas.current = clave;
+    setVista(VISTA_INICIAL);
+  }, [anchoMapa, altoMapa, VISTA_INICIAL]);
   const [tamanoLienzo, setTamanoLienzo] = useState({ ancho: 0, alto: 0 });
   const [arrastrando, setArrastrando] = useState(false);
   const [filtros, setFiltros] = useState(false);
@@ -264,7 +274,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     : stockDelInstante ? stockPorId.get(almacen.id) : null;
   const bloqueosActivos = bloqueosEn(mapaDatos?.bloqueos, instante);
   const claveBloqueos = bloqueosActivos.map(b => `${b.inicio}/${b.fin}`).join('|');
-  const bloqueados = useMemo(() => nodosBloqueados(bloqueosActivos), [mapaDatos, claveBloqueos]);
+  const bloqueados = useMemo(() => nodosBloqueados(bloqueosActivos), [mapaDatos, claveBloqueos, anchoMapa, altoMapa]);
   // En vivo cada unidad sigue los hitos que el simulador informó para la ventana; las que no
   // tienen recorrido se quedaron quietas y se muestran donde las deja el corte.
   const trayectosPreparados = useMemo(() => trayectosEnVivo
@@ -685,7 +695,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         <span>Tiempo real transcurrido</span>
         <b>{ejecucion ? duracion(transcurridoMs) : '—'}</b>
       </div>
-      <span className="mapa-dimensiones">{ANCHO} × {ALTO} km · retícula de 1 km</span>
+      <span className="mapa-dimensiones">{anchoMapa} × {altoMapa} km · retícula de 1 km</span>
       {pausaComida && <span className={`refrigerio-indicador ${enRefrigerio ? 'refrigerio-activo' : ''}`}
         role="status" title="Horario del motor, según el reloj simulado. Las unidades operativas no avanzan durante el refrigerio.">
         <span aria-hidden="true">☕</span>

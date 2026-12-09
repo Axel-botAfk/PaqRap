@@ -547,7 +547,8 @@ final class EjecucionesService {
                 var bloqueo = com.paqrap.datos.LectorBloqueos.parsear(linea, mes);
                 if (bloqueo.nodos().stream().anyMatch(n ->
                         !com.paqrap.modelo.Ciudad.contiene(n.x(), n.y()))) {
-                    throw new IllegalArgumentException("Hay nodos fuera de la ciudad (0..70, 0..50).");
+                    throw new IllegalArgumentException("Hay nodos fuera de la ciudad (0.." + com.paqrap.modelo.Ciudad.anchoKm()
+                            + ", 0.." + com.paqrap.modelo.Ciudad.altoKm() + ").");
                 }
                 if (!bloqueo.fin().isAfter(vigenteDesde)) {
                     throw new IllegalArgumentException("El bloqueo ya terminó (" + bloqueo.fin() + ").");
@@ -1131,6 +1132,35 @@ final class EjecucionesService {
                 anterior.avance(), anterior.vehiculos(), anterior.rutas(),
                 anterior.noAsignados(), anterior.resumen(), codigo, mensaje, false,
                 anterior.ritmo(), anterior.trayectos(), anterior.colapso());
+    }
+
+    /**
+     * Coordenadas x e y más lejanas que ocupan hoy las unidades y los pedidos sin asignar de las
+     * corridas que siguen vivas, incluida la operación día a día. Sirve para no reducir el mapa
+     * dejando una unidad o un pedido fuera de él.
+     */
+    int[] coordenadasMaximasEnCurso() {
+        int x = 0;
+        int y = 0;
+        for (Ejecucion ejecucion : ejecuciones.values()) {
+            EjecucionVista vista = ejecucion.vista;
+            if (vista == null || esFinal(vista.estado())) continue;
+            if (vista.vehiculos() != null) {
+                for (VehiculoVista unidad : vista.vehiculos()) {
+                    if (unidad.ubicacion() == null) continue;
+                    x = Math.max(x, unidad.ubicacion().x());
+                    y = Math.max(y, unidad.ubicacion().y());
+                }
+            }
+            if (vista.noAsignados() != null) {
+                for (PedidoVista pedido : vista.noAsignados()) {
+                    if (pedido.destino() == null) continue;
+                    x = Math.max(x, pedido.destino().x());
+                    y = Math.max(y, pedido.destino().y());
+                }
+            }
+        }
+        return new int[] {x, y};
     }
 
     private static boolean esFinal(Estado estado) {

@@ -2,9 +2,11 @@ import { ANCHO, ALTO } from './mapa.js';
 
 export const SEPARACION_MARCO = 20;
 export const MARGEN_CIUDAD = 34;
-export const MARCO_EXTERIOR = { x: -SEPARACION_MARCO, y: -SEPARACION_MARCO,
-  ancho: ANCHO * 10 + 2 * SEPARACION_MARCO, alto: ALTO * 10 + 2 * SEPARACION_MARCO };
-export const VISTA_CIUDAD = { cx: ANCHO * 5, cy: ALTO * 5, z: 1 };
+/** Marco que rodea la ciudad con el tamaño vigente del mapa. */
+export const marcoExterior = () => ({ x: -SEPARACION_MARCO, y: -SEPARACION_MARCO,
+  ancho: ANCHO * 10 + 2 * SEPARACION_MARCO, alto: ALTO * 10 + 2 * SEPARACION_MARCO });
+/** Encuadre que muestra la ciudad completa con el tamaño vigente del mapa. */
+export const vistaCiudad = () => ({ cx: ANCHO * 5, cy: ALTO * 5, z: 1 });
 
 /** El encuadre inicial conserva los cuatro extremos y un margen para sus marcadores. */
 export function encuadreCiudad({ cx, cy, z }) {

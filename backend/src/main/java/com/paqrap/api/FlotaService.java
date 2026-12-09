@@ -221,7 +221,7 @@ final class FlotaService {
     private static Ubicacion ubicacion(Coordenada coordenada) {
         if (!Ciudad.contiene(coordenada.x(), coordenada.y())) throw invalido(
                 "El nodo de partida debe estar dentro de la retícula de "
-                        + Ciudad.ANCHO_KM + " × " + Ciudad.ALTO_KM + " km.");
+                        + Ciudad.anchoKm() + " × " + Ciudad.altoKm() + " km.");
         return new Ubicacion(coordenada.x(), coordenada.y());
     }
 

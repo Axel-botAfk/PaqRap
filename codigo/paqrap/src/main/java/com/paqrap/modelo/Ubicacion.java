@@ -10,10 +10,11 @@ package com.paqrap.modelo;
 public record Ubicacion(int x, int y) {
 
     public Ubicacion {
-        if (!Ciudad.contiene(x, y)) {
+        Ciudad.Dimensiones d = Ciudad.dimensiones();
+        if (!d.contiene(x, y)) {
             throw new IllegalArgumentException(
                     "La ubicación (" + x + "," + y + ") está fuera de la ciudad "
-                            + Ciudad.ANCHO_KM + "x" + Ciudad.ALTO_KM + ".");
+                            + d.ancho() + "x" + d.alto() + ".");
         }
     }
 

@@ -226,17 +226,18 @@ public final class MapaBloqueos {
     }
 
     private static List<Ubicacion> vecinos(Ubicacion nodo) {
+        Ciudad.Dimensiones mapa = Ciudad.dimensiones();
         List<Ubicacion> vecinos = new ArrayList<>(4);
         if (nodo.x() > 0) {
             vecinos.add(new Ubicacion(nodo.x() - 1, nodo.y()));
         }
-        if (nodo.x() < Ciudad.ANCHO_KM) {
+        if (nodo.x() < mapa.ancho()) {
             vecinos.add(new Ubicacion(nodo.x() + 1, nodo.y()));
         }
         if (nodo.y() > 0) {
             vecinos.add(new Ubicacion(nodo.x(), nodo.y() - 1));
         }
-        if (nodo.y() < Ciudad.ALTO_KM) {
+        if (nodo.y() < mapa.alto()) {
             vecinos.add(new Ubicacion(nodo.x(), nodo.y() + 1));
         }
         return vecinos;

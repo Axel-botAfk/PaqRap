@@ -68,6 +68,7 @@ class ParametrosDelSistemaIT {
         ConfiguracionAverias.restablecer();
         System.clearProperty(DimensionesDelMapaAlArrancar.ANCHO);
         System.clearProperty(DimensionesDelMapaAlArrancar.ALTO);
+        Ciudad.restablecer();
     }
 
     private static AveriaVista averia(ParametrosVista v, String codigo) {
@@ -214,18 +215,46 @@ class ParametrosDelSistemaIT {
     }
 
     @Test
-    void ampliarElMapaSeGuardaPeroSoloRigeAlReiniciar() {
+    void cambiarElMapaRigeDeInmediatoSinReiniciar() {
+        assertEquals(70, Ciudad.anchoKm());
         ParametrosVista v = servicio.actualizarMapa(80, 60);
         assertEquals(80, v.mapa().anchoKm());
         assertEquals(60, v.mapa().altoKm());
-        assertEquals(Ciudad.ANCHO_KM, v.mapa().enUsoAnchoKm(), "el servidor sigue con el mapa del arranque");
-        assertTrue(v.mapa().requiereReinicio());
+        assertEquals(80, v.mapa().enUsoAnchoKm(), "el servidor ya usa el mapa nuevo");
+        assertEquals(60, v.mapa().enUsoAltoKm());
+        assertEquals(80, Ciudad.anchoKm());
+        assertEquals(60, Ciudad.altoKm());
+        assertEquals(80, new com.paqrap.modelo.Ubicacion(80, 60).x(), "un nodo de la ampliación ya es válido");
         assertEquals(70, v.mapa().defectoAnchoKm());
 
         v = servicio.restablecer("mapa");
         assertEquals(70, v.mapa().anchoKm());
         assertEquals(50, v.mapa().altoKm());
-        assertFalse(v.mapa().requiereReinicio());
+        assertEquals(70, v.mapa().enUsoAnchoKm());
+        assertEquals(70, Ciudad.anchoKm());
+        assertEquals(50, Ciudad.altoKm());
+    }
+
+    @Test
+    void unEnrutadorAbiertoAdoptaElMapaNuevoEnLaSiguienteConsulta() {
+        var enrutador = new com.paqrap.planificador.ruteo.EnrutadorBloqueos(
+                com.paqrap.planificador.ruteo.MapaBloqueos.vacio());
+        var salida = java.time.LocalDateTime.of(2026, 12, 1, 8, 0);
+        assertEquals(60, enrutador.calcularKm(new com.paqrap.modelo.Ubicacion(10, 10),
+                new com.paqrap.modelo.Ubicacion(70, 10), salida, 40));
+
+        servicio.actualizarMapa(100, 60);
+
+        assertEquals(90, enrutador.calcularKm(new com.paqrap.modelo.Ubicacion(10, 10),
+                new com.paqrap.modelo.Ubicacion(100, 10), salida, 40));
+    }
+
+    @Test
+    void lasAveriasYElSemaforoNoMuevenElMapa() {
+        servicio.actualizarMapa(90, 55);
+        servicio.actualizarSemaforo("CARGA", 30, 80);
+        assertEquals(90, Ciudad.anchoKm());
+        assertEquals(55, Ciudad.altoKm());
     }
 
     @Test

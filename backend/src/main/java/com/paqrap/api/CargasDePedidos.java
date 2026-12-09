@@ -159,7 +159,7 @@ final class CargasDePedidos {
             if (hora > 23 || minuto > 59) return "La hora " + hora + ":" + minuto + " no es válida.";
             if (!Ciudad.contiene(x, y)) {
                 return "El nodo (" + x + ", " + y + ") cae fuera de la retícula de "
-                        + Ciudad.ANCHO_KM + " × " + Ciudad.ALTO_KM + ".";
+                        + Ciudad.anchoKm() + " × " + Ciudad.altoKm() + ".";
             }
             if (cliente.isEmpty() || cliente.length() > 32 || cliente.codePoints().anyMatch(Character::isISOControl)) {
                 return "El código de cliente debe tener entre 1 y 32 caracteres.";

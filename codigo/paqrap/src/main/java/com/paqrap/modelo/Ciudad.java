@@ -18,17 +18,81 @@ public final class Ciudad {
     /** Tope físico: las coordenadas de la base son TINYINT sin signo. */
     public static final int LADO_MAXIMO_KM = 255;
 
-    /**
-     * Dimensiones en uso. Valen lo del caso salvo que el arranque del backend las lea de la base
-     * (parámetro del mapa) y las deje en las propiedades del sistema {@code paqrap.mapa.ancho_km}
-     * y {@code paqrap.mapa.alto_km}. Se fijan una sola vez al cargar la clase: cambiar el mapa
-     * exige reiniciar el servidor, para que ninguna corrida vea dos retículas distintas.
-     */
-    public static final int ANCHO_KM = lado("paqrap.mapa.ancho_km", ANCHO_POR_DEFECTO_KM);
-    public static final int ALTO_KM = lado("paqrap.mapa.alto_km", ALTO_POR_DEFECTO_KM);
     public static final double KM_POR_ARISTA = 1.0;
 
+    /** Dimensiones de la retícula en un instante; inmutable, para leer ancho y alto de forma coherente. */
+    public record Dimensiones(int ancho, int alto) {
+        public Dimensiones {
+            if (ancho < 1 || ancho > LADO_MAXIMO_KM || alto < 1 || alto > LADO_MAXIMO_KM) {
+                throw new IllegalArgumentException("Cada lado del mapa debe medir entre 1 y "
+                        + LADO_MAXIMO_KM + " km y se pidió " + ancho + " × " + alto + ".");
+            }
+        }
+
+        public boolean contiene(int x, int y) {
+            return x >= 0 && x <= ancho && y >= 0 && y <= alto;
+        }
+
+        public boolean esEsquina(int x, int y) {
+            return (x == 0 || x == ancho) && (y == 0 || y == alto);
+        }
+
+        /** Ver {@link Ciudad#permiteArista}; aquí con las dimensiones explícitas. */
+        public boolean permiteArista(int ax, int ay, int bx, int by) {
+            boolean sobreMarco = (ax == bx && (ax == 0 || ax == ancho))
+                    || (ay == by && (ay == 0 || ay == alto));
+            return !sobreMarco || esEsquina(ax, ay) || esEsquina(bx, by);
+        }
+    }
+
+    /**
+     * Dimensiones en uso. Valen lo del caso (70 × 50) salvo que el backend las lea de la base
+     * (parámetro del mapa) o que se indiquen con las propiedades del sistema
+     * {@code paqrap.mapa.ancho_km} y {@code paqrap.mapa.alto_km}.
+     *
+     * Se pueden cambiar en caliente con {@link #establecer}: no hace falta reiniciar. Quien
+     * necesite una vista coherente de ancho y alto (un recorrido completo sobre la retícula) debe
+     * tomar {@link #dimensiones()} una sola vez y usar ese valor hasta terminar.
+     */
+    private static volatile Dimensiones actual = new Dimensiones(
+            lado("paqrap.mapa.ancho_km", ANCHO_POR_DEFECTO_KM),
+            lado("paqrap.mapa.alto_km", ALTO_POR_DEFECTO_KM));
+    /** Sube cada vez que cambian las dimensiones, para que los cachés de recorridos se invaliden. */
+    private static volatile int version;
+
     private Ciudad() {
+    }
+
+    public static Dimensiones dimensiones() {
+        return actual;
+    }
+
+    public static int anchoKm() {
+        return actual.ancho();
+    }
+
+    public static int altoKm() {
+        return actual.alto();
+    }
+
+    public static int version() {
+        return version;
+    }
+
+    /** Cambia las dimensiones de inmediato. Devuelve verdadero si hubo un cambio. */
+    public static synchronized boolean establecer(int ancho, int alto) {
+        Dimensiones nueva = new Dimensiones(ancho, alto);
+        if (nueva.equals(actual)) {
+            return false;
+        }
+        actual = nueva;
+        version++;
+        return true;
+    }
+
+    /** Vuelve al mapa del caso, 70 × 50. */
+    public static boolean restablecer() {
+        return establecer(ANCHO_POR_DEFECTO_KM, ALTO_POR_DEFECTO_KM);
     }
 
     private static int lado(String propiedad, int porDefecto) {
@@ -45,25 +109,23 @@ public final class Ciudad {
     }
 
     public static boolean contiene(int x, int y) {
-        return x >= 0 && x <= ANCHO_KM && y >= 0 && y <= ALTO_KM;
+        return actual.contiene(x, y);
     }
 
     public static boolean esEsquina(Ubicacion nodo) {
-        return (nodo.x() == 0 || nodo.x() == ANCHO_KM)
-                && (nodo.y() == 0 || nodo.y() == ALTO_KM);
+        return actual.esEsquina(nodo.x(), nodo.y());
     }
 
     /** El marco no es una calle de tránsito. Solo se accede a él para atender un extremo.
      * Una esquina necesita una arista de acceso; nunca se expande como nodo intermedio.
      */
     public static boolean permiteArista(Ubicacion a, Ubicacion b) {
-        boolean sobreMarco = (a.x() == b.x() && (a.x() == 0 || a.x() == ANCHO_KM))
-                || (a.y() == b.y() && (a.y() == 0 || a.y() == ALTO_KM));
-        return !sobreMarco || esEsquina(a) || esEsquina(b);
+        return actual.permiteArista(a.x(), a.y(), b.x(), b.y());
     }
 
     /** Mayor distancia posible entre dos nodos, útil para acotar vecindarios. */
     public static double distanciaMaximaKm() {
-        return (ANCHO_KM + ALTO_KM) * KM_POR_ARISTA;
+        Dimensiones d = actual;
+        return (d.ancho() + d.alto()) * KM_POR_ARISTA;
     }
 }

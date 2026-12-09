@@ -11,6 +11,8 @@ import { normalizarUmbrales, leerUmbrales } from './umbrales.js';
  */
 
 const ESPERA_INICIAL_MS = 4000;
+/** Cada cuánto se vuelve a preguntar al servidor, por si otra pantalla cambió los parámetros. */
+export const SINCRONIZACION_MS = 15000;
 
 /** Cortes del semáforo del servidor -> forma de `umbrales.js` ({carga:{baja,intermedia}, stock:{...}}). */
 export function umbralesDeServidor(semaforo) {
@@ -32,7 +34,7 @@ export function umbralesParaServidor(umbrales) {
   ];
 }
 
-/** Las dimensiones que el servidor tiene realmente en uso (no las guardadas, que rigen al reiniciar). */
+/** Las dimensiones que el servidor tiene aplicadas en este momento (el mapa se cambia en caliente). */
 export function dimensionesEnUso(parametros) {
   return { ancho: parametros?.mapa?.enUsoAnchoKm, alto: parametros?.mapa?.enUsoAltoKm };
 }
@@ -40,6 +42,17 @@ export function dimensionesEnUso(parametros) {
 /** Vuelca las averías del servidor al módulo que dibuja el mapa. */
 export function aplicarAverias(parametros) {
   configurarAverias(parametros?.averias);
+}
+
+/**
+ * Aplica lo que informa el servidor: las averías y, si trae un mapa válido, sus dimensiones. Si
+ * cambiaron, el mapa se vuelve a dibujar de inmediato. Devuelve verdadero cuando cambió el mapa.
+ */
+export function aplicarParametros(parametros) {
+  aplicarAverias(parametros);
+  const { ancho, alto } = dimensionesEnUso(parametros);
+  if (!Number.isInteger(ancho) || !Number.isInteger(alto)) return false;
+  return publicarDimensiones({ ancho, alto });
 }
 
 /** Cortes con los que arranca la pantalla: los de la base si hay base, y si no, los del navegador. */
@@ -57,8 +70,7 @@ export async function precargarParametros(consultar = api.parametros, espera = E
     const limite = new Promise((_, rechazar) => { reloj = setTimeout(() => rechazar(new Error('tiempo')), espera); });
     const parametros = await Promise.race([consultar(), limite]);
     if (!parametros || typeof parametros !== 'object') return null;
-    publicarDimensiones(dimensionesEnUso(parametros));
-    aplicarAverias(parametros);
+    aplicarParametros(parametros);
     globalThis.__PAQRAP_PARAMETROS__ = parametros;
     return parametros;
   } catch {
@@ -66,6 +78,23 @@ export async function precargarParametros(consultar = api.parametros, espera = E
   } finally {
     clearTimeout(reloj);
   }
+}
+
+/**
+ * Vuelve a leer los parámetros cada cierto tiempo y los aplica, de modo que un cambio hecho desde
+ * otra ventana (el mapa, las averías) también llega a esta sin recargar. Devuelve la función que
+ * lo detiene. Un fallo de red se ignora: se reintenta en el siguiente turno.
+ */
+export function sincronizarParametros(aplicar, consultar = api.parametros, cadaMs = SINCRONIZACION_MS) {
+  let vigente = true;
+  const turno = async () => {
+    try {
+      const parametros = await consultar();
+      if (vigente && parametros && typeof parametros === 'object') aplicar(parametros);
+    } catch { /* sin servidor: se reintenta */ }
+  };
+  const reloj = setInterval(turno, cadaMs);
+  return () => { vigente = false; clearInterval(reloj); };
 }
 
 export const parametrosPrecargados = () => globalThis.__PAQRAP_PARAMETROS__ || null;

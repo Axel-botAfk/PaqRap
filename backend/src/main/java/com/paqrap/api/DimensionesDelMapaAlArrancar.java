@@ -16,8 +16,8 @@ import java.sql.Statement;
 /**
  * Lee las dimensiones del mapa guardadas en {@code parametro_mapa} y las publica como propiedades
  * del sistema ({@code paqrap.mapa.ancho_km} y {@code alto_km}) <b>antes</b> de que se cree el
- * contexto de Spring, que es cuando {@code Ciudad} las lee por única vez. Así el planificador, las
- * validaciones y la API usan el mismo mapa sin cambiar una línea del algoritmo.
+ * contexto de Spring, que es cuando {@code Ciudad} lee su valor inicial. Desde ahí el mapa puede
+ * cambiarse en caliente desde la pantalla Parámetros ({@link ParametrosDelSistema}), sin reiniciar.
  *
  * Solo actúa con el perfil {@code mysql}. Si las propiedades ya vienen indicadas explícitamente
  * (por ejemplo {@code -Dpaqrap.mapa.ancho_km=80}) se respetan, y si la base o la tabla no están

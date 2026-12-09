@@ -1,11 +1,19 @@
 import { pausasEntre, progresoSinPausas } from './refrigerio.js';
 import { aMs as msOperacion } from './reloj.js';
-import { dimensionesIniciales } from './dimensionesMapa.js';
+import { dimensionesActuales, suscribirDimensiones } from './dimensionesMapa.js';
 // Retícula con aristas de 1 km y sin diagonales. El caso usa nodos 0..70 y 0..50; el tamaño real
-// es un parámetro del sistema (B01) que `main.jsx` consulta antes de cargar la aplicación.
-const dimensiones = dimensionesIniciales();
-export const ANCHO = dimensiones.ancho;
-export const ALTO = dimensiones.alto;
+// es un parámetro del sistema (B01) que se puede cambiar en caliente. ANCHO y ALTO son enlaces
+// vivos de módulo: quien los lea después de un cambio ve los valores nuevos.
+export let ANCHO = dimensionesActuales().ancho;
+export let ALTO = dimensionesActuales().alto;
+let COLUMNAS = ANCHO + 1;
+let TOTAL = COLUMNAS * (ALTO + 1);
+suscribirDimensiones(({ ancho, alto }) => {
+  ANCHO = ancho;
+  ALTO = alto;
+  COLUMNAS = ANCHO + 1;
+  TOTAL = COLUMNAS * (ALTO + 1);
+});
 /** Proyección de los nodos de la API al lienzo SVG (origen visual arriba a la izquierda). */
 export const xEnMapa = valor => Math.max(0, Math.min(ANCHO * 10, (valor ?? 0) * 10));
 export const yEnMapa = valor => Math.max(0, Math.min(ALTO * 10, (ALTO - (valor ?? 0)) * 10));
@@ -50,8 +58,6 @@ export function fotogramaObservadoEn(fotogramas, indice, ejecucion, enVivo, inst
 export function vehiculosObservadosEn(fotogramas, indice, ejecucion, enVivo, instante, aMs) {
   return fotogramaObservadoEn(fotogramas, indice, ejecucion, enVivo, instante, aMs)?.vehiculos ?? [];
 }
-const COLUMNAS = ANCHO + 1;
-const TOTAL = COLUMNAS * (ALTO + 1);
 // Igual orden de vecinos que EnrutadorBloqueos: izquierda, derecha, abajo, arriba.
 const DIRECCIONES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 

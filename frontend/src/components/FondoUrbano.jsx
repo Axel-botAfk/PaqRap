@@ -1,12 +1,14 @@
 import React from 'react';
-import { ANCHO, ALTO } from '../mapa.js';
-import { MARCO_EXTERIOR } from '../vistaMapa.js';
+import { marcoExterior } from '../vistaMapa.js';
+import { useDimensionesMapa } from '../useDimensionesMapa.js';
 
 const PASO = 10;
-const LIENZO_ANCHO = ANCHO * PASO;
-const LIENZO_ALTO = ALTO * PASO;
 
 function FondoUrbano() {
+  const { ancho: ANCHO, alto: ALTO } = useDimensionesMapa();
+  const LIENZO_ANCHO = ANCHO * PASO;
+  const LIENZO_ALTO = ALTO * PASO;
+  const MARCO_EXTERIOR = marcoExterior();
   return <g aria-hidden="true" pointerEvents="none">
     <rect x={MARCO_EXTERIOR.x} y={MARCO_EXTERIOR.y} width={MARCO_EXTERIOR.ancho} height={MARCO_EXTERIOR.alto} fill="#FCFDFF" />
     {Array.from({ length: ANCHO + 1 }, (_, n) => n).map(i => <line key={`v${i}`}

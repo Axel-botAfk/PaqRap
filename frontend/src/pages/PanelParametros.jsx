@@ -86,7 +86,7 @@ export default function PanelParametros({ alCambiar = () => {}, umbralesLocales,
     evento.preventDefault();
     if (errorMapa) { setAvisos(a => ({ ...a, mapa: errorMapa })); return; }
     guardar('mapa', () => api.guardarMapa(Number(mapa.ancho), Number(mapa.alto)),
-      'Dimensiones guardadas. Se aplicarán cuando se reinicie el servidor.');
+      'Dimensiones guardadas y aplicadas: el mapa ya se muestra con el tamaño nuevo, sin reiniciar nada.');
   }
 
   function datosDeAveria(codigo, usaTaller) {
@@ -146,15 +146,12 @@ export default function PanelParametros({ alCambiar = () => {}, umbralesLocales,
             </div>
             <p className="nota">Los nodos van de 0 a {mapa.ancho || m.anchoKm} en X y de 0 a {mapa.alto || m.altoKm} en Y,
               con aristas de 1 km. No puede ser menor que los datos ya cargados ({m.minimoAnchoKm} × {m.minimoAltoKm} km).</p>
-            {m.requiereReinicio && <p className="parametros-aviso" role="status"><IconoUI nombre="info" size={18} />
-              <span>Guardado: {m.anchoKm} × {m.altoKm} km. El servidor sigue usando {m.enUsoAnchoKm} × {m.enUsoAltoKm} km
-                y cambiará al reiniciarse; hasta entonces el mapa y las validaciones no cambian.</span></p>}
             <div className="acciones">
               <button className="btn btn-primary" type="submit"
                 disabled={!editable || ocupado || mapaIgual}>Guardar dimensiones</button>
               <button className="btn" type="button" disabled={!editable || ocupado || mapaPorOmision}
                 onClick={() => guardar('mapa', () => api.restablecerParametros('mapa'),
-                  'Valores por defecto restablecidos. Se aplicarán cuando se reinicie el servidor.')}>Restablecer</button>
+                  'Valores por defecto restablecidos y aplicados: el mapa vuelve a su tamaño original.')}>Restablecer</button>
             </div>
             {avisos.mapa && <p className="nota nota-aviso" role="status">{avisos.mapa}</p>}
           </form>

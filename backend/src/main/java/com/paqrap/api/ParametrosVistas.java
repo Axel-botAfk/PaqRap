@@ -17,13 +17,13 @@ public final class ParametrosVistas {
                                   List<UmbralVista> semaforo, List<AveriaVista> averias) { }
 
     /**
-     * {@code anchoKm}/{@code altoKm} es lo guardado; {@code enUso...} es lo que tiene el servidor
-     * cargado en memoria. El mapa solo se lee al arrancar, así que si difieren
-     * ({@code requiereReinicio}) el cambio se aplicará al reiniciar el servidor. Los mínimos son
-     * las coordenadas más lejanas ya cargadas: el mapa no puede ser menor.
+     * {@code anchoKm}/{@code altoKm} es lo guardado y {@code enUso...} lo que el servidor tiene
+     * aplicado en este instante: el mapa se cambia en caliente, así que coinciden apenas se
+     * guarda y no hace falta reiniciar. Los mínimos son las coordenadas más lejanas ya cargadas
+     * o en curso (unidades y pedidos de las corridas vivas): el mapa no puede ser menor.
      */
     public record MapaVista(int anchoKm, int altoKm, int enUsoAnchoKm, int enUsoAltoKm,
-                            int defectoAnchoKm, int defectoAltoKm, boolean requiereReinicio,
+                            int defectoAnchoKm, int defectoAltoKm,
                             int minimoAnchoKm, int minimoAltoKm, int maximoLadoKm) { }
 
     /** {@code tipo} es CARGA (unidades de transporte) o STOCK (almacenes); valores en porcentaje. */

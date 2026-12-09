@@ -69,8 +69,6 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     public static long CONSULTAS;
     public static long BUSQUEDAS;
 
-    private static final int NODOS_POR_FILA = Ciudad.ANCHO_KM + 1;
-    private static final int TOTAL_NODOS = NODOS_POR_FILA * (Ciudad.ALTO_KM + 1);
     private static final int NO_ALCANZABLE = -1;
 
     /**
@@ -107,6 +105,18 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     }
 
     private final MapaBloqueos mapa;
+
+    /**
+     * Dimensiones de la ciudad con las que se numeran los nodos de esta instancia. El mapa se
+     * puede cambiar en caliente ({@link Ciudad#establecer}); por eso se toman una sola vez al
+     * entrar a cada consulta ({@link #sincronizarConLaCiudad}) y se usan hasta terminarla, de
+     * modo que un recorrido nunca mezcla dos retículas. Si cambiaron, los recorridos guardados
+     * se descartan porque estaban numerados para otro ancho.
+     */
+    private Ciudad.Dimensiones ciudad = Ciudad.dimensiones();
+    private int versionDeLaCiudad = Ciudad.version();
+    private int nodosPorFila = ciudad.ancho() + 1;
+    private int totalNodos = nodosPorFila * (ciudad.alto() + 1);
     /** Versión del mapa con la que se calcularon los recorridos guardados. */
     private int versionDelMapa;
 
@@ -118,6 +128,20 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
                     return size() > VENTANAS_EN_CACHE;
                 }
             };
+
+    /** Adopta la ciudad vigente. Debe llamarse al comenzar cada consulta pública. */
+    private void sincronizarConLaCiudad() {
+        int version = Ciudad.version();
+        Ciudad.Dimensiones vigente = Ciudad.dimensiones();
+        if (version == versionDeLaCiudad && vigente.equals(ciudad)) {
+            return;
+        }
+        ciudad = vigente;
+        versionDeLaCiudad = version;
+        nodosPorFila = vigente.ancho() + 1;
+        totalNodos = nodosPorFila * (vigente.alto() + 1);
+        recorridosPorVentana.clear();
+    }
 
     public EnrutadorBloqueos(MapaBloqueos mapa) {
         this.mapa = Objects.requireNonNull(mapa, "El mapa de bloqueos es obligatorio.");
@@ -142,6 +166,11 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         CONSULTAS++;
         if (origen.equals(destino)) {
             return 0.0;
+        }
+        sincronizarConLaCiudad();
+        if (!ciudad.contiene(origen.x(), origen.y()) || !ciudad.contiene(destino.x(), destino.y())) {
+            // Un extremo quedó fuera del mapa tras reducirlo: no hay camino hasta ahí.
+            return Double.POSITIVE_INFINITY;
         }
 
         Recorrido recorrido = recorridoDesde(origen, instanteSalida);
@@ -182,11 +211,15 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         if (origen.equals(destino)) {
             return List.of(origen);
         }
+        sincronizarConLaCiudad();
+        if (!ciudad.contiene(origen.x(), origen.y()) || !ciudad.contiene(destino.x(), destino.y())) {
+            return List.of();
+        }
 
         int inicio = indice(origen);
         int meta = indice(destino);
 
-        int[] anterior = new int[TOTAL_NODOS];
+        int[] anterior = new int[totalNodos];
         Arrays.fill(anterior, NO_ALCANZABLE);
         recorrer(inicio, admisionPorHoraDePaso(instanteSalida, velocidadKmH), anterior);
 
@@ -263,7 +296,7 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
         }
 
         boolean[] cerrado = nodosCerrados(instante);
-        int[] anterior = new int[TOTAL_NODOS];
+        int[] anterior = new int[totalNodos];
         Arrays.fill(anterior, NO_ALCANZABLE);
         int[] distancia = recorrer(indice(origen), (nodo, paso) -> !cerrado[nodo], anterior);
 
@@ -282,7 +315,7 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
      */
     private int[] recorrer(int inicio, Admision admision, int[] anterior) {
         BUSQUEDAS++;
-        int[] distancia = new int[TOTAL_NODOS];
+        int[] distancia = new int[totalNodos];
         Arrays.fill(distancia, NO_ALCANZABLE);
         distancia[inicio] = 0;
         if (anterior != null) {
@@ -303,7 +336,7 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
                 if (anterior != null) {
                     anterior[vecino] = actual;
                 }
-                if (!Ciudad.esEsquina(ubicacion(vecino)) && admision.dejaSeguir(vecino, siguientePaso)) {
+                if (!ciudad.esEsquina(vecino % nodosPorFila, vecino / nodosPorFila) && admision.dejaSeguir(vecino, siguientePaso)) {
                     cola.add(vecino);
                 }
             }
@@ -313,45 +346,49 @@ public final class EnrutadorBloqueos implements CalculadorDistancia {
     }
 
     private boolean[] nodosCerrados(LocalDateTime instante) {
-        boolean[] cerrado = new boolean[TOTAL_NODOS];
+        boolean[] cerrado = new boolean[totalNodos];
         for (Ubicacion nodo : mapa.nodosBloqueadosEn(instante)) {
+            if (!ciudad.contiene(nodo.x(), nodo.y())) {
+                continue; // un cierre que quedó fuera del mapa reducido no afecta a nadie
+            }
             cerrado[indice(nodo)] = true;
         }
         return cerrado;
     }
 
     private int[] vecinos(int nodo) {
-        int x = nodo % NODOS_POR_FILA;
-        int y = nodo / NODOS_POR_FILA;
+        int x = nodo % nodosPorFila;
+        int y = nodo / nodosPorFila;
 
         int cantidad = 0;
         int[] resultado = new int[4];
         if (x > 0) {
             resultado[cantidad++] = nodo - 1;
         }
-        if (x < Ciudad.ANCHO_KM) {
+        if (x < ciudad.ancho()) {
             resultado[cantidad++] = nodo + 1;
         }
         if (y > 0) {
-            resultado[cantidad++] = nodo - NODOS_POR_FILA;
+            resultado[cantidad++] = nodo - nodosPorFila;
         }
-        if (y < Ciudad.ALTO_KM) {
-            resultado[cantidad++] = nodo + NODOS_POR_FILA;
+        if (y < ciudad.alto()) {
+            resultado[cantidad++] = nodo + nodosPorFila;
         }
         int admitidos = 0;
         for (int i = 0; i < cantidad; i++) {
-            if (Ciudad.permiteArista(ubicacion(nodo), ubicacion(resultado[i]))) {
+            if (ciudad.permiteArista(x, y,
+                    resultado[i] % nodosPorFila, resultado[i] / nodosPorFila)) {
                 resultado[admitidos++] = resultado[i];
             }
         }
         return Arrays.copyOf(resultado, admitidos);
     }
 
-    private static int indice(Ubicacion nodo) {
-        return nodo.y() * NODOS_POR_FILA + nodo.x();
+    private int indice(Ubicacion nodo) {
+        return nodo.y() * nodosPorFila + nodo.x();
     }
 
-    private static Ubicacion ubicacion(int nodo) {
-        return new Ubicacion(nodo % NODOS_POR_FILA, nodo / NODOS_POR_FILA);
+    private Ubicacion ubicacion(int nodo) {
+        return new Ubicacion(nodo % nodosPorFila, nodo / nodosPorFila);
     }
 }

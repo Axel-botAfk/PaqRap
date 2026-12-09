@@ -103,9 +103,10 @@ public final class GeneradorVentas {
         LocalDateTime llegada = periodo.atDay(dia)
                 .atTime(aleatorio.nextInt(24), aleatorio.nextInt(60));
 
+        Ciudad.Dimensiones mapa = Ciudad.dimensiones();
         Ubicacion destino = new Ubicacion(
-                aleatorio.nextInt(Ciudad.ANCHO_KM + 1),
-                aleatorio.nextInt(Ciudad.ALTO_KM + 1)
+                aleatorio.nextInt(mapa.ancho() + 1),
+                aleatorio.nextInt(mapa.alto() + 1)
         );
 
         int cantidad = cantidadMinima + aleatorio.nextInt(cantidadMaxima - cantidadMinima + 1);

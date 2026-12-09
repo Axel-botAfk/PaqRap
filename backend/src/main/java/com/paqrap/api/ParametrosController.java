@@ -90,8 +90,8 @@ class ParametrosController {
 
     /** Valores del caso, para que la pantalla muestre lo mismo aunque no haya base. */
     private static ParametrosVista enModoArchivos() {
-        MapaVista mapa = new MapaVista(Ciudad.ANCHO_KM, Ciudad.ALTO_KM, Ciudad.ANCHO_KM, Ciudad.ALTO_KM,
-                Ciudad.ANCHO_POR_DEFECTO_KM, Ciudad.ALTO_POR_DEFECTO_KM, false, 1, 1, Ciudad.LADO_MAXIMO_KM);
+        MapaVista mapa = new MapaVista(Ciudad.anchoKm(), Ciudad.altoKm(), Ciudad.anchoKm(), Ciudad.altoKm(),
+                Ciudad.ANCHO_POR_DEFECTO_KM, Ciudad.ALTO_POR_DEFECTO_KM, 1, 1, Ciudad.LADO_MAXIMO_KM);
         List<UmbralVista> semaforo = List.of(
                 new UmbralVista("CARGA", 40, 70, 40, 70),
                 new UmbralVista("STOCK", 20, 60, 20, 60));

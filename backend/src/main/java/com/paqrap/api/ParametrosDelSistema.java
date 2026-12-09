@@ -11,6 +11,8 @@ import com.paqrap.modelo.TipoAveria;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,9 +38,10 @@ import java.util.Set;
  *
  * Solo toca {@code parametro_mapa}, {@code umbral_semaforo} y {@code tipo_averia} (UPDATE; las filas
  * las crea el script). Las averías se cargan en {@link ConfiguracionAverias} al arrancar y al editar,
- * y cada avería nueva toma la regla vigente en ese momento. El mapa no se aplica en caliente: la
- * operación día a día ya está abierta con el mapa del arranque, así que el cambio se guarda y
- * entra en vigor al reiniciar el servidor (ver {@link DimensionesDelMapaAlArrancar}).
+ * y cada avería nueva toma la regla vigente en ese momento. El mapa también se aplica en caliente:
+ * apenas se confirma la base, {@link Ciudad#establecer} cambia la retícula y la operación día a día,
+ * las validaciones y las corridas nuevas la usan en su siguiente consulta, sin reiniciar el servidor.
+ * Reducirlo se rechaza si dejaría fuera datos guardados o unidades y pedidos de las corridas vivas.
  */
 @Service
 @Profile("mysql")
@@ -49,17 +52,30 @@ final class ParametrosDelSistema {
     private static final String SCRIPT = "database/parametros_sistema.sql";
 
     private final DataSource dataSource;
+    private final ObjectProvider<EjecucionesService> ejecuciones;
 
-    ParametrosDelSistema(DataSource dataSource) {
+    @Autowired
+    ParametrosDelSistema(DataSource dataSource, ObjectProvider<EjecucionesService> ejecuciones) {
         this.dataSource = dataSource;
+        this.ejecuciones = ejecuciones;
     }
 
-    /** Las averías se leen una vez al arrancar; si faltan las tablas se sigue con los valores del caso. */
+    /** Sin corridas que consultar (pruebas de la base). */
+    ParametrosDelSistema(DataSource dataSource) {
+        this(dataSource, null);
+    }
+
+    /** Las averías y el mapa se leen al arrancar; si faltan las tablas se sigue con los valores del caso. */
     @PostConstruct
     void cargarAveriasAlArrancar() {
         try (Connection c = dataSource.getConnection()) {
             aplicarAverias(leerAverias(c));
             LOG.info("Atributos de averías cargados desde la base.");
+            if (System.getProperty(DimensionesDelMapaAlArrancar.ANCHO) == null
+                    && System.getProperty(DimensionesDelMapaAlArrancar.ALTO) == null) {
+                MapaVista mapa = leerMapa(c);
+                Ciudad.establecer(mapa.anchoKm(), mapa.altoKm());
+            }
         } catch (SQLException | RuntimeException e) {
             LOG.warn("No se pudieron leer los parámetros de averías ({}); se usan los valores del caso. "
                     + "¿Se ejecutó {}?", e.getMessage(), SCRIPT);
@@ -87,7 +103,8 @@ final class ParametrosDelSistema {
         if (ancho < 1 || ancho > Ciudad.LADO_MAXIMO_KM || alto < 1 || alto > Ciudad.LADO_MAXIMO_KM) {
             throw invalido("Cada lado del mapa debe estar entre 1 y " + Ciudad.LADO_MAXIMO_KM + " km.");
         }
-        return enTransaccion("guardar las dimensiones del mapa", c -> {
+        verificarQueNoQuedenUnidadesFuera(ancho, alto);
+        ParametrosVista resultado = enTransaccion("guardar las dimensiones del mapa", c -> {
             int[] maximo = coordenadasMaximas(c);
             if (ancho < maximo[0] || alto < maximo[1]) {
                 throw new ApiException(HttpStatus.CONFLICT, "MAPA_MENOR_QUE_LOS_DATOS",
@@ -103,6 +120,29 @@ final class ParametrosDelSistema {
             }
             return vista(c);
         });
+        // Confirmada la base, el mapa rige de inmediato; el enrutador de la operación día a día lo
+        // adopta en su siguiente consulta.
+        aplicarMapa(resultado.mapa());
+        return ver(); // se relee: la vista armada dentro de la transacción aún mostraba el mapa anterior en uso
+    }
+
+    /** Un mapa menor no puede dejar fuera a una unidad ni a un pedido de una corrida que sigue viva. */
+    private void verificarQueNoQuedenUnidadesFuera(int ancho, int alto) {
+        EjecucionesService servicio = ejecuciones == null ? null : ejecuciones.getIfAvailable();
+        if (servicio == null) return;
+        int[] vivo = servicio.coordenadasMaximasEnCurso();
+        if (ancho < vivo[0] || alto < vivo[1]) {
+            throw new ApiException(HttpStatus.CONFLICT, "MAPA_MENOR_QUE_LAS_UNIDADES",
+                    "Hay unidades o pedidos en curso hasta x=" + vivo[0] + ", y=" + vivo[1]
+                            + "; el mapa no puede ser menor que " + vivo[0] + " × " + vivo[1]
+                            + " km mientras estén ahí. Cancele esas corridas o espere a que terminen.");
+        }
+    }
+
+    private static void aplicarMapa(MapaVista guardado) {
+        if (Ciudad.establecer(guardado.anchoKm(), guardado.altoKm())) {
+            LOG.info("Mapa aplicado en caliente: {} × {} km.", guardado.anchoKm(), guardado.altoKm());
+        }
     }
 
     private MapaVista leerMapa(Connection c) throws SQLException {
@@ -113,8 +153,13 @@ final class ParametrosDelSistema {
             int ancho = f.getInt(1);
             int alto = f.getInt(2);
             int[] minimo = coordenadasMaximas(c);
-            return new MapaVista(ancho, alto, Ciudad.ANCHO_KM, Ciudad.ALTO_KM, f.getInt(3), f.getInt(4),
-                    ancho != Ciudad.ANCHO_KM || alto != Ciudad.ALTO_KM,
+            EjecucionesService servicio = ejecuciones == null ? null : ejecuciones.getIfAvailable();
+            if (servicio != null) {
+                int[] vivo = servicio.coordenadasMaximasEnCurso();
+                minimo = new int[] {Math.max(minimo[0], vivo[0]), Math.max(minimo[1], vivo[1])};
+            }
+            Ciudad.Dimensiones enUso = Ciudad.dimensiones();
+            return new MapaVista(ancho, alto, enUso.ancho(), enUso.alto(), f.getInt(3), f.getInt(4),
                     Math.max(1, minimo[0]), Math.max(1, minimo[1]), Ciudad.LADO_MAXIMO_KM);
         }
     }
@@ -263,6 +308,9 @@ final class ParametrosDelSistema {
         if (!Set.of("mapa", "semaforo", "averias", "todo").contains(parte)) {
             throw invalido("Indique qué restablecer: mapa, semaforo, averias o todo.");
         }
+        if (parte.equals("mapa") || parte.equals("todo")) {
+            verificarQueNoQuedenUnidadesFuera(Ciudad.ANCHO_POR_DEFECTO_KM, Ciudad.ALTO_POR_DEFECTO_KM);
+        }
         ParametrosVista resultado = enTransaccion("restablecer los valores por defecto", c -> {
             try (Statement s = c.createStatement()) {
                 if (parte.equals("mapa") || parte.equals("todo")) {
@@ -293,6 +341,10 @@ final class ParametrosDelSistema {
             }
             return vista(c);
         });
+        if (parte.equals("mapa") || parte.equals("todo")) {
+            aplicarMapa(resultado.mapa());
+            resultado = ver();
+        }
         if (parte.equals("averias") || parte.equals("todo")) {
             try (Connection c = dataSource.getConnection()) {
                 aplicarAverias(leerAverias(c));

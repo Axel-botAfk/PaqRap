@@ -107,7 +107,7 @@ final class ValidacionDeBloqueos {
             }
             if (!Ciudad.contiene(x, y)) {
                 throw new IllegalArgumentException("El vértice (" + x + ", " + y
-                        + ") cae fuera de la retícula de " + Ciudad.ANCHO_KM + " × " + Ciudad.ALTO_KM + ".");
+                        + ") cae fuera de la retícula de " + Ciudad.anchoKm() + " × " + Ciudad.altoKm() + ".");
             }
             vertices.add(new Ubicacion(x, y));
         }

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { numero, fecha } from '../formato.js';
 import { comprobaciones, hayErrores, aRegistro, solicitudPedido, recepcionParaCorrida, PLAZOS } from '../pedidos.js';
 import { api } from '../services/api.js';
-import { ANCHO, ALTO } from '../mapa.js';
+import { useDimensionesMapa } from '../useDimensionesMapa.js';
 
 const NIVEL = { ok: ['CORRECTO', 'v'], aviso: ['AVISO', 'a'], error: ['ERROR', 'r'] };
 
@@ -22,6 +22,7 @@ const VACIO = { cliente: '', x: '', y: '', cantidad: '', plazo: '36', recepcion:
  */
 export default function PedidoNuevo({ almacenes = [], ejecucion, operacion = null, modoOperacion = false,
   alActualizarDatos = () => {} }) {
+  const { ancho: ANCHO, alto: ALTO } = useDimensionesMapa();
   const [borrador, setBorrador] = useState(VACIO);
   const [registrados, setRegistrados] = useState([]);
   const [enviando, setEnviando] = useState(false);

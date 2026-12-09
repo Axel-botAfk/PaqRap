@@ -182,3 +182,7 @@ del menú (`GET/PUT /api/parametros`). El script también quita los CHECK `ck_ub
 (`x <= 70`, `y <= 50`): el límite lo aplica ahora la aplicación contra el mapa guardado, que no
 puede ser menor que las ubicaciones ya cargadas. En Docker se aplica solo al crear el volumen.
 
+El mapa y las averías **rigen en caliente**: al guardar, el servidor aplica el valor nuevo sin
+reiniciarse (la operación día a día incluida) y las ubicaciones ya cargadas no cambian de lugar.
+Ampliar el mapa siempre es posible; reducirlo se rechaza si dejaría fuera una ubicación guardada
+o una unidad o pedido de una corrida viva.

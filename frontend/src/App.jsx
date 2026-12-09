@@ -23,7 +23,8 @@ import ReportePlan from './pages/ReportePlan.jsx';
 import { inventarioEn } from './stock.js';
 import { enviosEn, rutasDeEnvioEnMapa } from './envios.js';
 import { guardarUmbrales, olvidarUmbrales } from './umbrales.js';
-import { parametrosPrecargados, umbralesIniciales, umbralesDeServidor, aplicarAverias } from './parametros.js';
+import { parametrosPrecargados, umbralesIniciales, umbralesDeServidor, aplicarParametros,
+  sincronizarParametros } from './parametros.js';
 
 const CLAVE_EJECUCION = 'paqrap.ejecucion';
 const CLAVE_POR_VISTA = vista => `${CLAVE_EJECUCION}.${vista}`;
@@ -125,9 +126,11 @@ export default function App() {
 
   /** Los parámetros guardados rigen de inmediato: semáforo en todas las pantallas y averías en el mapa. */
   const alCambiarParametros = useCallback(parametros => {
-    aplicarAverias(parametros);
+    aplicarParametros(parametros); // averías y dimensiones del mapa: el mapa se redibuja en el acto
     if (parametros.editable) setUmbrales(umbralesDeServidor(parametros.semaforo));
   }, []);
+  // Si otra ventana cambia el mapa o las averías, esta los adopta sin recargar.
+  useEffect(() => sincronizarParametros(aplicarParametros), []);
   // Reporte de la última planificación estable (G08 a G10): se abre solo al finalizar.
   const [reporteAbierto, setReporteAbierto] = useState(false);
   // Latencia desde «Iniciar» medida en este navegador (C03 y C04).

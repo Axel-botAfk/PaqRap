@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api.js';
-import { ANCHO, ALTO } from '../mapa.js';
+import { useDimensionesMapa } from '../useDimensionesMapa.js';
 import { numero, decimal, tipoVehiculo } from '../formato.js';
 import IconoUI from '../components/IconoUI.jsx';
 import DibujoVehiculo from '../components/DibujoVehiculo.jsx';
@@ -15,6 +15,7 @@ const TIPOS = ['AUTO', 'MOTO', 'BICICLETA'];
  * corridas que se inicien después: una corrida en marcha conserva la flota con la que arrancó.
  */
 export default function HojaFlota({ almacenes = [] }) {
+  const { ancho: ANCHO, alto: ALTO } = useDimensionesMapa();
   const [flota, setFlota] = useState(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');

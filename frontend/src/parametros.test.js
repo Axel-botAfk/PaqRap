@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { umbralesDeServidor, umbralesParaServidor, precargarParametros, errorDeMapa, errorDeAveria,
-  umbralesIniciales, dimensionesEnUso } from './parametros.js';
+  umbralesIniciales, dimensionesEnUso, aplicarParametros, sincronizarParametros } from './parametros.js';
+import { dimensionesActuales, publicarDimensiones, suscribirDimensiones } from './dimensionesMapa.js';
+import * as mapa from './mapa.js';
 import { PERMANENCIA_HORAS, ETIQUETAS_AVERIA, configurarAverias, etiquetaDeAveria, duracionTexto } from './averias.js';
 import { UMBRALES_POR_OMISION } from './umbrales.js';
 
 const RESPUESTA = {
   editable: true, fuente: 'MYSQL',
   mapa: { anchoKm: 80, altoKm: 60, enUsoAnchoKm: 70, enUsoAltoKm: 50, defectoAnchoKm: 70, defectoAltoKm: 50,
-    requiereReinicio: true, minimoAnchoKm: 67, minimoAltoKm: 48, maximoLadoKm: 255 },
+    minimoAnchoKm: 67, minimoAltoKm: 48, maximoLadoKm: 255 },
   semaforo: [{ tipo: 'CARGA', corteBajo: 30, corteAlto: 80, defectoBajo: 40, defectoAlto: 70 },
     { tipo: 'STOCK', corteBajo: 10, corteAlto: 50, defectoBajo: 20, defectoAlto: 60 }],
   averias: [
@@ -98,4 +100,84 @@ test('el formulario de averías valida permanencia, días de taller y hora', () 
   assert.match(errorDeAveria({ ...base, diasTaller: 0, horaReingreso: 15 }, true), /días/);
   assert.match(errorDeAveria({ ...base, diasTaller: 2, horaReingreso: 24 }, true), /hora/);
   assert.match(errorDeAveria({ ...base, diasTaller: null, horaReingreso: 15 }, true), /días/);
+});
+
+test('aplicar lo que informa el servidor cambia el mapa de inmediato, sin reiniciar', () => {
+  try {
+    publicarDimensiones({ ancho: 70, alto: 50 });
+    const avisos = [];
+    const cancelar = suscribirDimensiones(d => avisos.push(d));
+    const cambio = { ...RESPUESTA, mapa: { ...RESPUESTA.mapa, enUsoAnchoKm: 100, enUsoAltoKm: 80 } };
+    assert.equal(aplicarParametros(cambio), true);
+    assert.deepEqual(dimensionesActuales(), { ancho: 100, alto: 80 });
+    assert.deepEqual(avisos, [{ ancho: 100, alto: 80 }]);
+    // lo mismo otra vez no avisa ni repinta
+    assert.equal(aplicarParametros(cambio), false);
+    assert.equal(avisos.length, 1);
+    cancelar();
+  } finally {
+    publicarDimensiones({ ancho: 70, alto: 50 });
+    limpiar();
+  }
+});
+
+test('mapa.js sigue las dimensiones: ANCHO, ALTO, el encuadre y los caminos usan el tamaño nuevo', () => {
+  try {
+    assert.equal(mapa.ANCHO, 70);
+    publicarDimensiones({ ancho: 100, alto: 60 });
+    assert.equal(mapa.ANCHO, 100);
+    assert.equal(mapa.ALTO, 60);
+    assert.equal(mapa.xEnMapa(100), 1000);
+    assert.equal(mapa.yEnMapa(0), 600);
+    // un nodo que no existía a 70 × 50 ahora tiene camino
+    const camino = mapa.caminoEnGrilla({ x: 10, y: 10 }, { x: 100, y: 60 });
+    assert.equal(camino.length, 90 + 50 + 1);
+    // y al volver a 70 × 50 deja de tenerlo
+    publicarDimensiones({ ancho: 70, alto: 50 });
+    assert.deepEqual(mapa.caminoEnGrilla({ x: 10, y: 10 }, { x: 100, y: 60 }), []);
+    assert.equal(mapa.caminoEnGrilla({ x: 10, y: 10 }, { x: 70, y: 10 }).length, 61);
+  } finally {
+    publicarDimensiones({ ancho: 70, alto: 50 });
+  }
+});
+
+test('las respuestas sin mapa válido no tocan las dimensiones', () => {
+  publicarDimensiones({ ancho: 90, alto: 55 });
+  try {
+    assert.equal(aplicarParametros({ editable: false }), false);
+    assert.equal(aplicarParametros({ mapa: { enUsoAnchoKm: 'x', enUsoAltoKm: null } }), false);
+    assert.deepEqual(dimensionesActuales(), { ancho: 90, alto: 55 });
+  } finally {
+    publicarDimensiones({ ancho: 70, alto: 50 });
+    limpiar();
+  }
+});
+
+test('la sincronización periódica trae un cambio hecho desde otra ventana y se puede detener', async () => {
+  let respuesta = { ...RESPUESTA, mapa: { ...RESPUESTA.mapa, enUsoAnchoKm: 70, enUsoAltoKm: 50 } };
+  const recibidas = [];
+  const parar = sincronizarParametros(p => { recibidas.push(p); aplicarParametros(p); }, async () => respuesta, 5);
+  try {
+    await new Promise(r => setTimeout(r, 30));
+    assert.ok(recibidas.length >= 1);
+    respuesta = { ...RESPUESTA, mapa: { ...RESPUESTA.mapa, enUsoAnchoKm: 85, enUsoAltoKm: 65 } };
+    await new Promise(r => setTimeout(r, 30));
+    assert.deepEqual(dimensionesActuales(), { ancho: 85, alto: 65 });
+    parar();
+    const antes = recibidas.length;
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(recibidas.length, antes, 'detenida, no vuelve a consultar');
+  } finally {
+    parar();
+    publicarDimensiones({ ancho: 70, alto: 50 });
+    limpiar();
+  }
+});
+
+test('un fallo de red en la sincronización se ignora', async () => {
+  let llamadas = 0;
+  const parar = sincronizarParametros(() => {}, async () => { llamadas++; throw new Error('sin red'); }, 5);
+  await new Promise(r => setTimeout(r, 30));
+  parar();
+  assert.ok(llamadas >= 2, 'sigue reintentando');
 });

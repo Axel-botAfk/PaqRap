@@ -68,6 +68,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   alVolverEnVivo = null, noAsignadosDelInstante = null, estadosPedido = null,
   modoOperacion = false, transcurridoMs = null, ahoraReal = null, stockDelInstante = false,
   pedidosDelInstante = [], averias = LISTA_VACIA,
+  alRegistrarAveria = null,
   unidadSeleccionada = null, alSeleccionarUnidad = null,
   almacenSeleccionado = null, alSeleccionarAlmacen = null,
   umbrales = UMBRALES_POR_OMISION, mostrarIndicadores = true,
@@ -96,6 +97,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const lienzoRef = useRef(null);
   const tipRef = useRef(null);
   const [tip, setTip] = useState(null);
+  const [menuAveria, setMenuAveria] = useState(null);
+  const menuAveriaRef = useRef(null);
   const arrastre = useRef(null);
   const animacionZoom = useRef(null);
   const zoomObjetivo = useRef(null);
@@ -106,6 +109,22 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   vistaActual.current = vista;
 
   useEffect(() => { setReproductorAbierto(false); }, [modoOperacion]);
+
+  useEffect(() => {
+    if (!menuAveria) return undefined;
+    const cerrarFuera = evento => {
+      if (!menuAveriaRef.current?.contains(evento.target)) setMenuAveria(null);
+    };
+    const cerrarEscape = evento => {
+      if (evento.key === 'Escape') setMenuAveria(null);
+    };
+    document.addEventListener('pointerdown', cerrarFuera, true);
+    document.addEventListener('keydown', cerrarEscape);
+    return () => {
+      document.removeEventListener('pointerdown', cerrarFuera, true);
+      document.removeEventListener('keydown', cerrarEscape);
+    };
+  }, [menuAveria]);
 
   useEffect(() => {
     const lienzo = lienzoRef.current;
@@ -471,6 +490,19 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   }
   const ocultarTip = () => setTip(actual => actual?.fijo ? actual : null);
 
+  function abrirMenuAveria(evento, grupo) {
+    if (!alRegistrarAveria) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    const ids = grupo.map(v => v.id);
+    setTip(null);
+    setMenuAveria({
+      x: limitar(evento.clientX, 8, Math.max(8, window.innerWidth - 230)),
+      y: limitar(evento.clientY, 8, Math.max(8, window.innerHeight - (ids.length > 1 ? 190 : 155))),
+      ids, unidadId: ids.includes(unidadSeleccionada) ? unidadSeleccionada : ids[0]
+    });
+  }
+
   function fijarDetalle(evento, grupo) {
     const caja = lienzoRef.current?.getBoundingClientRect();
     if (!caja) return;
@@ -533,6 +565,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           ? 'EN_RUTA' : v.estado,
         carga: `${numero(v.cargaAbordo)} / ${numero(v.capacidad)}`,
         estadoCarga: ETIQUETAS_CARGA[estadoDeCarga(v)],
+        averiaTexto: averiaDeLaUnidad ? ETIQUETAS_AVERIA[averiaDeLaUnidad.tipo] : null,
         publicacion: fecha(fotoObservada?.reloj) };
     }
     const titulo = `${grupo.length} unidades en (${grupo[0].ubicacion.x}, ${grupo[0].ubicacion.y})`;
@@ -786,7 +819,8 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         onPointerEnter={e => mostrarTip(e, ficha.titulo, ficha.lineas, grupo.length === 1 ? grupo[0].id : null, null, grupo.length > 1)}
         onPointerMove={e => mostrarTip(e, ficha.titulo, ficha.lineas, grupo.length === 1 ? grupo[0].id : null, null, grupo.length > 1)}
         onPointerLeave={ocultarTip}
-        onPointerDown={e => { if (grupo.length > DETALLE_MAXIMO || elegible) e.stopPropagation(); }}
+        onPointerDown={e => { if (e.button === 2 || grupo.length > DETALLE_MAXIMO || elegible) e.stopPropagation(); }}
+        onContextMenu={e => abrirMenuAveria(e, grupo)}
         onClick={e => {
           if (grupo.length > DETALLE_MAXIMO) fijarDetalle(e, grupo);
           else if (elegible) alSeleccionarUnidad(activa ? null : grupo[0].id);
@@ -799,6 +833,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         {aparcadas ? <PastillaAparcadas grupo={grupo} activa={activa}
           nivel={nivelCargaGrupo} averia={averiaDeGrupo(grupo, averiasVigentes)} /> : <>
         {/* Resalte de la unidad elegida, en el mapa o en la lista del riel (F01). */}
+          <circle className="mapa-unidad-alcance" r={medidas.halo + 3} />
           {activa && <circle className="unidad-halo" r={medidas.halo} />}
           {/* Ícono de vehículo con la cantidad en un globito: no debe confundirse con una parada. */}
           <g ref={nodo => {
@@ -905,6 +940,7 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           </span>
         </div>
         <div className="mapa-tip-carga-compacta"><span>Carga</span><b>{fichaVehiculo.carga}</b></div>
+        {fichaVehiculo.averiaTexto && <small className="mapa-tip-detalle">{fichaVehiculo.averiaTexto}</small>}
         <small className="mapa-tip-detalle">{fichaVehiculo.estadoCarga} · {fichaVehiculo.publicacion}</small>
       </> : fichaAlmacen ? <>
         <div className="mapa-tip-cabecera">
@@ -923,6 +959,24 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
         {(fichaFija?.lineas || tip.lineas).map((linea, indice) => <span key={`${indice}-${linea}`}>{linea}</span>)}
       </>}
     </div>}
+
+    {menuAveria && createPortal(<div ref={menuAveriaRef} className="mapa-menu-averia"
+      style={{ left: menuAveria.x, top: menuAveria.y }} role="menu" aria-label="Registrar avería">
+      {menuAveria.ids.length > 1 && <label className="mapa-menu-averia-unidad">Unidad
+        <select value={menuAveria.unidadId} onChange={e => setMenuAveria(actual => ({ ...actual, unidadId: e.target.value }))}>
+          {menuAveria.ids.map(id => <option key={id} value={id}>{id}</option>)}
+        </select>
+      </label>}
+      {menuAveria.ids.length === 1 && <strong>{menuAveria.unidadId}</strong>}
+      {['TIPO_1', 'TIPO_2', 'TIPO_3'].map(tipo => <button key={tipo} type="button" role="menuitem"
+        onClick={() => { alRegistrarAveria?.(menuAveria.unidadId, tipo); setMenuAveria(null); }}>
+        <svg className={`leyenda-averia mapa-averia mapa-averia-${tipo.toLowerCase()}`}
+          viewBox="-8 -8 16 16" aria-hidden="true" focusable="false">
+          <path d="M0 -6.2 L5.6 4 H-5.6 Z" /><text y="3" textAnchor="middle">{tipo.slice(-1)}</text>
+        </svg>
+        <span>{ETIQUETAS_AVERIA[tipo].split(' (')[0].replace('Avería tipo', 'Tipo')}</span>
+      </button>)}
+    </div>, document.body)}
 
     {vacio && <div className="mapa-cartel"><b>Sin operación cargada</b>
       <span>Elige un periodo en el panel de la derecha e inicia una corrida para ver el mapa.</span></div>}

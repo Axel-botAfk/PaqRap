@@ -32,7 +32,7 @@ new BusquedaTabu(evaluador, new Grasp(evaluador));
   queda aislado, el pedido se reporta como inalcanzable.
 - Almacenes en sus posiciones reales: central (27,14), intermedio Nor-Oeste (12,38) e
   intermedio Este (57,27).
-- Flota del caso: 10 autos, 15 motos y 12 bicicletas, con códigos `TTNN` (`TA01`, `TM03`,
+- Flota del caso: 28 autos, 52 motos y 64 bicicletas, con códigos `TTNN` (`TA01`, `TM03`,
   `TB10`) y salida inicial desde el almacén central.
 - Plazo del pedido como número de horas, tal como llega en el archivo de ventas (campo `hl`).
 - Recarga de los almacenes intermedios cada 24 horas a las 23:59:59 (`Inventario`).

@@ -41,11 +41,11 @@ class ApiControllerTest {
     void mantenimientoDeFlotaPorApi() throws Exception {
         mvc.perform(get("/api/flota"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.unidades.length()").value(37));
+                .andExpect(jsonPath("$.unidades.length()").value(144));
         mvc.perform(post("/api/flota/unidades").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"tipo\":\"BICICLETA\",\"ubicacion\":{\"x\":12,\"y\":38}}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.unidades.length()").value(38));
+                .andExpect(jsonPath("$.unidades.length()").value(145));
         mvc.perform(post("/api/flota/unidades").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"tipo\":\"TRAILER\"}"))
                 .andExpect(status().isBadRequest());

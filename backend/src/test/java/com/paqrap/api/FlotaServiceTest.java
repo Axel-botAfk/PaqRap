@@ -21,31 +21,31 @@ class FlotaServiceTest {
     @Test
     void laFlotaBaseEsLaDelCasoYNoFiguraComoModificada() {
         var vista = flota.consultar();
-        assertEquals(37, vista.unidades().size());
+        assertEquals(144, vista.unidades().size());
         assertFalse(vista.modificada());
         assertEquals(24, vista.tipos().stream().filter(t -> t.tipo().equals("AUTO"))
                 .findFirst().orElseThrow().capacidad());
-        assertEquals(37, flota.vigente().size());
+        assertEquals(144, flota.vigente().size());
     }
 
     @Test
     void altaDesactivacionYBajaDeUnidades() {
         var conNueva = flota.agregar(new NuevaUnidadRequest(TipoVehiculo.AUTO, new Coordenada(12, 38)));
         var nueva = conNueva.unidades().stream().filter(u -> u.agregada()).findFirst().orElseThrow();
-        assertEquals("TA11", nueva.id());
+        assertEquals("TA29", nueva.id());
         assertEquals(new Coordenada(12, 38), nueva.ubicacionInicial());
-        assertEquals(38, flota.vigente().size());
+        assertEquals(145, flota.vigente().size());
 
         flota.actualizarUnidad("TM01", new ActualizarUnidadRequest(false, null));
         List<Vehiculo> vigente = flota.vigente();
-        assertEquals(37, vigente.size());
+        assertEquals(144, vigente.size());
         assertTrue(vigente.stream().noneMatch(v -> v.getId().equals("TM01")));
 
         assertThrows(ApiException.class, () -> flota.eliminar("TA01"));
-        flota.eliminar("TA11");
-        assertEquals(36, flota.vigente().size());
+        flota.eliminar("TA29");
+        assertEquals(143, flota.vigente().size());
         assertFalse(flota.restablecer().modificada());
-        assertEquals(37, flota.vigente().size());
+        assertEquals(144, flota.vigente().size());
     }
 
     @Test

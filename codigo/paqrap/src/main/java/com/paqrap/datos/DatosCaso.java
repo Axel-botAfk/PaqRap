@@ -27,11 +27,11 @@ public final class DatosCaso {
     public static final String ID_NOR_OESTE = "ALM-NOR-OESTE";
     public static final String ID_ESTE = "ALM-ESTE";
 
-    /** Unidades por tipo: 10 autos, 15 motos y 12 bicicletas. */
+    /** Unidades por tipo: 28 autos, 52 motos y 64 bicicletas (capacidad total 1 344 productos). */
     public static final Map<TipoVehiculo, Integer> UNIDADES_POR_TIPO = Map.of(
-            TipoVehiculo.AUTO, 10,
-            TipoVehiculo.MOTO, 15,
-            TipoVehiculo.BICICLETA, 12
+            TipoVehiculo.AUTO, 28,
+            TipoVehiculo.MOTO, 52,
+            TipoVehiculo.BICICLETA, 64
     );
 
     private DatosCaso() {

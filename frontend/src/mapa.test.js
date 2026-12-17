@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { caminoEnGrilla, nodosBloqueados, posicionVisual, tramosDeRuta, planVigenteEn,
   estadosDePedido, xEnMapa, yEnMapa, vehiculosObservadosEn, anguloMovimiento,
-  orientacionEnFotogramas, giroMasCorto } from './mapa.js';
+  orientacionEnFotogramas, giroMasCorto, espejoDePerfil, transformacionDeGiro } from './mapa.js';
 import { aMs } from './reloj.js';
 
 test('las coordenadas publicadas por la API conservan el nodo al proyectarse en SVG', () => {
@@ -204,4 +204,37 @@ test('una entrega ya ocurrida gana sobre las paradas en ruta de la misma ruta', 
   const estados = estadosDePedido(planes, aMs('2026-09-01T08:45:00'), aMs);
   assert.equal(estados.get('P-00031'), 'ENTREGADO');
   assert.equal(estados.get('P-00040'), 'EN_RUTA');
+});
+
+// En el ícono con el frente hacia arriba, las ruedas de la moto y la bicicleta quedan a la
+// derecha (+x). Tras rotate(a) scale(espejo 1) apuntan a (espejo·cos a, espejo·sin a); en SVG
+// la y crece hacia abajo, así que están abajo o de costado mientras espejo·sin a >= 0.
+const ruedasAbajo = (angulo, espejo) => espejo * Math.sin(angulo * Math.PI / 180) >= -1e-9;
+
+test('motos y bicicletas nunca quedan de cabeza, ni quietas ni a mitad de una vuelta', () => {
+  for (let rumbo = -180; rumbo <= 180; rumbo += 15) {
+    const angulo = rumbo + 90;
+    assert.ok(ruedasAbajo(angulo, espejoDePerfil(angulo, 1)), `rumbo ${rumbo}`);
+    assert.ok(ruedasAbajo(angulo, espejoDePerfil(angulo, -1)), `rumbo ${rumbo} reflejado`);
+  }
+  for (let desde = -180; desde < 180; desde += 30) {
+    for (let hasta = -180; hasta < 180; hasta += 30) {
+      const delta = giroMasCorto(desde + 90, hasta + 90);
+      let espejo = espejoDePerfil(desde + 90, 1);
+      for (let paso = 0; paso <= 20; paso++) {
+        const angulo = desde + 90 + delta * paso / 20;
+        espejo = espejoDePerfil(angulo, espejo);
+        assert.ok(ruedasAbajo(angulo, espejo), `de ${desde} a ${hasta}, paso ${paso}`);
+      }
+    }
+  }
+});
+
+test('el de perfil se refleja al ir a la izquierda y conserva el reflejo en vertical', () => {
+  assert.equal(espejoDePerfil(0 + 90), 1);
+  assert.equal(espejoDePerfil(180 + 90), -1);
+  assert.equal(espejoDePerfil(-90 + 90, -1), -1);
+  assert.equal(espejoDePerfil(90 + 90, 1), 1);
+  assert.equal(transformacionDeGiro(90, 1), 'rotate(90)');
+  assert.equal(transformacionDeGiro(270, -1), 'rotate(270) scale(-1 1)');
 });

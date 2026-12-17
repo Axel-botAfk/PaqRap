@@ -120,9 +120,20 @@ public final class Inventario {
      * de ahí en adelante cada periodo arranca con la capacidad completa.
      */
     private int stockAlIniciarElPeriodo(Almacen almacen, LocalDate periodo) {
+        Almacen registrado = registrado(almacen);
         return periodo.isAfter(periodoInicial)
-                ? almacen.getCapacidadMaxima()
-                : almacen.getStockInicial();
+                ? registrado.getCapacidadMaxima()
+                : registrado.getStockInicial();
+    }
+
+    /**
+     * El almacén con el que se creó este inventario. Las rutas de un plan traen la foto que el
+     * simulador arma en cada corte, cuyo stock inicial ya es lo disponible en ese momento; si
+     * se tomara ese valor como punto de partida del periodo, lo consumido en el día se restaría
+     * dos veces y el almacén parecería vacío mientras el planificador lo ve con stock.
+     */
+    private Almacen registrado(Almacen almacen) {
+        return almacenes.getOrDefault(almacen.getId(), almacen);
     }
 
     private String clave(Almacen almacen, LocalDate periodo) {

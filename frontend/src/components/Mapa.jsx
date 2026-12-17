@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { xEnMapa, yEnMapa, fotogramaObservadoEn, nodosBloqueados,
   prepararTrayectos, posicionEnTrayecto, posicionContinuaEnTrayecto, cargaEnTrayecto, trazosConRecorrido,
   segmentosEnInstante, retornosEnInstante, rutaFinalizadaEn, orientacionEnTrayecto, orientacionEnFotogramas,
-  giroMasCorto, actividadDeUnidad, proximaParadaDeUnidad, tramosHastaParada } from '../mapa.js';
+  giroMasCorto, espejoDePerfil, transformacionDeGiro, actividadDeUnidad, proximaParadaDeUnidad, tramosHastaParada } from '../mapa.js';
 import { aMs, aIso } from '../reloj.js';
 import { agruparRefrigerios, pausaDeUnidad } from '../refrigerio.js';
 import { bloqueosEn } from '../bloqueos.js';
@@ -33,6 +33,8 @@ const DURACION_ZOOM_MS = 250;
 const TIPOS_FLOTA = [['AUTO', 'Auto'], ['MOTO', 'Moto'], ['BICICLETA', 'Bicicleta']];
 const TIPOS_CON_GIRO = new Set(['AUTO', 'MOTO', 'BICICLETA']);
 const TIPOS_CENITALES = new Set(['AUTO', 'MOTO', 'BICICLETA']);
+// Dibujados de perfil: se reflejan en vez de quedar de cabeza al ir hacia la izquierda.
+const TIPOS_DE_PERFIL = new Set(['MOTO', 'BICICLETA']);
 /**
  * Medidas del ícono de cada unidad, en px de pantalla antes de `escalaIcono`: lado del dibujo, radio
  * del resalte y posición de la luz de carga y del triángulo de avería. Son relativas al centro del
@@ -119,6 +121,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const animacionGiro = useRef(null);
   const iconosVehiculos = useRef(new Map());
   const angulosMostrados = useRef(new Map());
+  const espejosMostrados = useRef(new Map());
+  // Aplica un giro al ícono y recuerda cómo quedó; a los de perfil les toca reflejo y no media vuelta.
+  const aplicarGiro = (id, nodo, angulo, perfil) => {
+    const espejo = perfil ? espejoDePerfil(angulo, espejosMostrados.current.get(id)) : 1;
+    nodo.setAttribute('transform', transformacionDeGiro(angulo, espejo));
+    angulosMostrados.current.set(id, angulo);
+    espejosMostrados.current.set(id, espejo);
+  };
   const vistaActual = useRef(vista);
   vistaActual.current = vista;
 
@@ -402,12 +412,14 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
   const indiceOrientacion = historialOrientacion.findLastIndex(f => f.reloj === fotoObservada?.reloj);
   const objetivosGiro = gruposVehiculos.map(grupo => {
     const id = grupo[0].id;
-    if (!TIPOS_CON_GIRO.has(grupo[0].tipo)) return { id, angulo: 0 };
+    const perfil = TIPOS_DE_PERFIL.has(grupo[0].tipo);
+    if (!TIPOS_CON_GIRO.has(grupo[0].tipo)) return { id, angulo: 0, perfil };
     const enTrayecto = orientacionEnTrayecto(trayectosParaGiro.get(id), instanteMs);
     const enCortes = orientacionEnFotogramas(historialOrientacion, indiceOrientacion, id);
     const direccion = enTrayecto ?? enCortes;
-    return { id, angulo: direccion === null
-      ? ((enVivo ? angulosMostrados.current.get(id) : null) ?? 0)
+    // Sin rumbo conocido, los de perfil miran a la derecha, derechos, y no hacia arriba.
+    return { id, perfil, angulo: direccion === null
+      ? ((enVivo ? angulosMostrados.current.get(id) : null) ?? (perfil ? 90 : 0))
       : direccion + (TIPOS_CENITALES.has(grupo[0].tipo) ? 90 : 0) };
   });
   const firmaGiro = objetivosGiro.map(({ id, angulo }) => `${id}:${angulo.toFixed(2)}`).join('|');
@@ -416,25 +428,22 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
     if (animacionGiro.current !== null) cancelAnimationFrame(animacionGiro.current);
     animacionGiro.current = null;
     const cambios = [];
-    for (const { id, angulo } of objetivosGiro) {
+    for (const { id, angulo, perfil } of objetivosGiro) {
       const nodo = iconosVehiculos.current.get(id);
       if (!nodo) continue;
       const anterior = angulosMostrados.current.get(id);
       if (!Number.isFinite(anterior)) {
-        nodo.setAttribute('transform', `rotate(${angulo})`);
-        angulosMostrados.current.set(id, angulo);
+        aplicarGiro(id, nodo, angulo, perfil);
         continue;
       }
       const delta = giroMasCorto(anterior, angulo);
       if (Math.abs(delta) < .01) continue;
-      cambios.push({ id, nodo, anterior, delta });
+      cambios.push({ id, nodo, anterior, delta, perfil });
     }
     if (!cambios.length) return undefined;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const { id, nodo, anterior, delta } of cambios) {
-        const angulo = anterior + delta;
-        nodo.setAttribute('transform', `rotate(${angulo})`);
-        angulosMostrados.current.set(id, angulo);
+      for (const { id, nodo, anterior, delta, perfil } of cambios) {
+        aplicarGiro(id, nodo, anterior + delta, perfil);
       }
       return undefined;
     }
@@ -443,10 +452,10 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
       if (inicio === null) inicio = ahora;
       const avance = Math.min(1, (ahora - inicio) / 220);
       const suave = avance * avance * (3 - 2 * avance);
-      for (const { id, nodo, anterior, delta } of cambios) {
-        const angulo = anterior + delta * suave;
-        nodo.setAttribute('transform', `rotate(${angulo})`);
-        angulosMostrados.current.set(id, angulo);
+      // El reflejo se decide en cada cuadro: al cruzar la vertical a mitad de la vuelta, el de
+      // perfil cambia de lado sin pasar por la posición de cabeza.
+      for (const { id, nodo, anterior, delta, perfil } of cambios) {
+        aplicarGiro(id, nodo, anterior + delta * suave, perfil);
       }
       animacionGiro.current = avance < 1 ? requestAnimationFrame(girar) : null;
     };
@@ -864,7 +873,9 @@ export default function Mapa({ ejecucion, rutas, calculandoRutas, rutaSelecciona
           <g ref={nodo => {
             if (nodo) {
               iconosVehiculos.current.set(grupo[0].id, nodo);
-              nodo.setAttribute('transform', `rotate(${angulosMostrados.current.get(grupo[0].id) ?? 0})`);
+              nodo.setAttribute('transform', transformacionDeGiro(
+                angulosMostrados.current.get(grupo[0].id) ?? 0,
+                espejosMostrados.current.get(grupo[0].id) ?? 1));
             } else iconosVehiculos.current.delete(grupo[0].id);
           }}>
             <svg className={`vehiculo-dibujo mapa-carga-${ejecucion ? nivelCargaGrupo : 'sin-datos'}`} x={-medidas.lado / 2} y={-medidas.lado / 2} width={medidas.lado} height={medidas.lado} viewBox="0 0 32 32">

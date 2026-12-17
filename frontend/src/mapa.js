@@ -29,6 +29,24 @@ export function anguloMovimiento(origen, destino) {
 
 export const giroMasCorto = (desde, hasta) => ((hasta - desde + 540) % 360) - 180;
 
+/**
+ * Las motos y las bicicletas se dibujan de perfil: girarlas como al auto, que se ve desde
+ * arriba, las deja con las ruedas hacia arriba cuando avanzan a la izquierda (y a mitad de la
+ * vuelta al cambiar de sentido). En lugar de eso se reflejan cuando el frente apunta a la
+ * izquierda. `angulo` es el giro aplicado al ícono con el frente hacia arriba (rumbo + 90),
+ * así que el frente va a la izquierda cuando su seno es negativo. Yendo en vertical, no hay
+ * arriba ni abajo que cuidar y se conserva el reflejo anterior, para que no parpadee.
+ */
+export function espejoDePerfil(angulo, anterior = 1) {
+  const seno = Math.sin(angulo * Math.PI / 180);
+  if (!Number.isFinite(seno) || Math.abs(seno) < 1e-9) return anterior === -1 ? -1 : 1;
+  return seno > 0 ? 1 : -1;
+}
+
+/** Transformación SVG del ícono: el reflejo va en el marco del dibujo, antes del giro. */
+export const transformacionDeGiro = (angulo, espejo = 1) =>
+  espejo === -1 ? `rotate(${angulo}) scale(-1 1)` : `rotate(${angulo})`;
+
 /** Orientación cronológica en los cortes de la API, independiente del sentido de reproducción. */
 export function orientacionEnFotogramas(fotogramas, indiceActual, vehiculoId) {
   const actual = fotogramas[indiceActual]?.vehiculos?.find(v => v.id === vehiculoId)?.ubicacion;

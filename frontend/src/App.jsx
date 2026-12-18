@@ -71,7 +71,6 @@ export default function App() {
   const [dia, setDia] = useState('');
   const [hora, setHora] = useState('00:00');
   const [horizonte, setHorizonte] = useState(30);
-  const [colapsoForzado, setColapsoForzado] = useState(false);
   // La operación día a día no usa el catálogo del mes: sus almacenes y sus bloqueos (los que se
   // registran mientras corre) vienen aparte.
   const [almacenesBase, setAlmacenesBase] = useState(LISTA_VACIA);
@@ -798,8 +797,7 @@ export default function App() {
       const nueva = await api.iniciar({
         escenario, algoritmo: ALGORITMO, inicio: `${diaIngresado}T${horaIngresada}:00`,
         ...(escenario === 'COLAPSO' ? { horizonteDias: Number(horizonte) } : {}),
-        ...(escenario === 'PERIODO_5_DIAS' ? { duracionObjetivoMin: DURACION_5_DIAS_MIN,
-          ...(colapsoForzado ? { colapsoForzado: true } : {}) } : {})
+        ...(escenario === 'PERIODO_5_DIAS' ? { duracionObjetivoMin: DURACION_5_DIAS_MIN } : {})
       });
       setMedicionInicio({ id: nueva.id, t0: pulsado, planMs: null, movimientoMs: null });
       const claveCorrida = claveDeEscenario(nueva.escenario);
@@ -941,7 +939,7 @@ export default function App() {
 
   const configuracion = {
     escenario, setEscenario: cambiarEscenario, detalle, limites,
-    dia, setDia, hora, setHora, horizonte, setHorizonte, colapsoForzado, setColapsoForzado,
+    dia, setDia, hora, setHora, horizonte, setHorizonte,
     alReiniciarOperacion: reiniciarOperacion,
     unidadAveriada, setUnidadAveriada, tipoAveria, setTipoAveria,
     flota: flotaParaAveria, alIniciar: iniciar, alElegirCorrida: elegirCorrida,

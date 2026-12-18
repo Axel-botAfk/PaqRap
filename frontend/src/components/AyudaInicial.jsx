@@ -29,8 +29,7 @@ const GUIAS = {
       <>En <b>Configuración de la corrida</b>, en el panel derecho, elige la fecha y la hora inicial y pulsa
         {' '}<b>▶ Iniciar</b>.</>,
       <><b>Control de la corrida</b> muestra el avance. <b>Cancelar</b> la detiene para todos los dispositivos.</>,
-      <>Si un pedido vence, la corrida se detiene ahí y el acordeón <b>Colapso logístico</b> indica cuál fue.
-        Con <b>Forzar colapso</b> marcado, el pedido P-COLAPSO-FORZADO vence el tercer día a las 12:00.</>,
+      <>Si un pedido vence, la corrida se detiene ahí y el acordeón <b>Colapso logístico</b> indica cuál fue.</>,
       <>El botón <b>Reproducción</b>, sobre el mapa, vuelve a cualquier instante, avanza paso a paso o cambia
         la velocidad.</>,
       <>Envíos, seguimiento de unidades y averías funcionan igual que en Operación diaria. Al terminar, revisa

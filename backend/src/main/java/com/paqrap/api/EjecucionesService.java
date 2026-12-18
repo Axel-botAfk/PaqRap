@@ -1089,10 +1089,17 @@ final class EjecucionesService {
         }
     }
 
-    /** Tercer día de la 5D a las 12:00, solo si se pidió forzar el colapso. */
-    static LocalDateTime colapsoForzadoEn(CrearEjecucionRequest request) {
-        if (request.escenario() != Escenario.PERIODO_5_DIAS
-                || !Boolean.TRUE.equals(request.colapsoForzado())) return null;
+    /**
+     * Fuerza el colapso de toda 5D el tercer día a las 12:00. Se activa en el servidor con
+     * {@code PAQRAP_COLAPSO_FORZADO=true}; la pantalla no lo ofrece.
+     */
+    @Value("${paqrap.simulacion.colapso-forzado:false}")
+    boolean colapsoForzadoEnCincoDias;
+
+    /** Tercer día de la 5D a las 12:00, si el servidor o la solicitud piden forzar el colapso. */
+    LocalDateTime colapsoForzadoEn(CrearEjecucionRequest request) {
+        if (request.escenario() != Escenario.PERIODO_5_DIAS) return null;
+        if (!colapsoForzadoEnCincoDias && !Boolean.TRUE.equals(request.colapsoForzado())) return null;
         return request.inicio().toLocalDate().plusDays(2).atTime(12, 0);
     }
 

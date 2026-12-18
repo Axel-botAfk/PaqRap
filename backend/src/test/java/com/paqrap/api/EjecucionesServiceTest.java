@@ -258,9 +258,10 @@ class EjecucionesServiceTest {
                 "01d02h00m:12,10,c0001,01,24\n");
         Files.writeString(datosTemporales.resolve("bloqueo.2609.txt"), "");
         servicio = crearServicio();
+        servicio.colapsoForzadoEnCincoDias = true;
         LocalDateTime inicio = LocalDateTime.of(2026, 9, 1, 0, 0);
         UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.PERIODO_5_DIAS,
-                Algoritmo.TABU, inicio, null, 7L, null, null, null, null, null, true)).id();
+                Algoritmo.TABU, inicio, null, 7L)).id();
         var fin = esperar(id);
         assertEquals(Estado.COLAPSADA, fin.estado());
         assertEquals("P-COLAPSO-FORZADO", fin.colapso().pedido().id());

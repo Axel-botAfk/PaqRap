@@ -39,7 +39,7 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
   const puedeIniciar = !cfg.consultandoCorridas
     && (preparandoNueva || ejecucion || !cfg.corridasActivas?.some(c => c.escenario === cfg.escenario));
   const sinCorridaEnVivo = !ejecucion || !activa;
-  const { escenario, detalle, dia, hora, horizonte, colapsoForzado, limites,
+  const { escenario, detalle, dia, hora, horizonte, limites,
     unidadAveriada, tipoAveria, flota } = cfg;
   // Costo y distancia del plan vigente. El backend ya los publica por ruta (`RutaVista`); el
   // resumen con el costo total solo llega al terminar la corrida, y esto se ve mientras corre.
@@ -97,11 +97,6 @@ export default function RielCorrida({ cfg, ejecucion, corriendo, ocupado, rutas,
             <input id="c-hor" className="input" type="number" min="1" max="60" value={horizonte} required
               disabled={bloquearConfiguracion || ocupado}
               onChange={e => cfg.setHorizonte(e.target.value)} /></div>}
-
-          {escenario === 'PERIODO_5_DIAS' && <label className="casilla"><input type="checkbox"
-            checked={!!colapsoForzado} disabled={bloquearConfiguracion || ocupado}
-            onChange={e => cfg.setColapsoForzado(e.target.checked)} />
-            {' '}Forzar colapso el tercer día a las 12:00</label>}
 
           {ejecucion && !preparandoNueva && <button type="button" className="corrida-nueva-enlace"
             onClick={cfg.alPrepararNueva}>Preparar otra corrida independiente</button>}

@@ -264,7 +264,7 @@ class EjecucionesServiceTest {
                 Algoritmo.TABU, inicio, null, 7L)).id();
         var fin = esperar(id);
         assertEquals(Estado.COLAPSADA, fin.estado());
-        assertEquals("P-COLAPSO-FORZADO", fin.colapso().pedido().id());
+        assertEquals("P-00002", fin.colapso().pedido().id(), "correlativo siguiente al del archivo");
         assertEquals(LocalDateTime.of(2026, 9, 3, 12, 0), fin.colapso().instante());
         assertEquals(1, fin.avance().pedidosVencidos());
         assertEquals(1, fin.avance().pedidosEntregados(), "el pedido real se entrega igual");
@@ -273,14 +273,14 @@ class EjecucionesServiceTest {
         for (long desde = 0; ; ) {
             var pagina = servicio.planes(id, desde);
             publicado |= pagina.planes().stream().flatMap(p -> p.noAsignados().stream())
-                    .anyMatch(p -> p.id().equals("P-COLAPSO-FORZADO"));
+                    .anyMatch(p -> p.id().equals("P-00002"));
             if (pagina.planes().isEmpty() || pagina.siguiente() <= desde) break;
             desde = pagina.siguiente();
         }
         assertTrue(publicado, "el pedido forzado no apareció en ningún plan");
         var eventos = servicio.eventosOperacion(id, 0).eventos();
         assertTrue(eventos.stream().anyMatch(e -> e.tipo().equals("COLAPSO")
-                && e.detalle().contains("forzado")), eventos.toString());
+                && e.pedidoId().equals("P-00002")), eventos.toString());
     }
 
     @Test

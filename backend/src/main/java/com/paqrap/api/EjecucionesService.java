@@ -894,6 +894,12 @@ final class EjecucionesService {
                     .toList();
             ResumenSimulacion resumen = simulador.correr(request.inicio(),
                     Duration.ofDays(dias), ventasDesdeElInicio, flota);
+            if (simulador.pedidoDelColapsoForzado() != null) {
+                org.slf4j.LoggerFactory.getLogger(EjecucionesService.class).warn(
+                        "Corrida {}: colapso forzado (PAQRAP_COLAPSO_FORZADO) con el pedido {}, que vence {}.",
+                        ejecucion.vista.id(), simulador.pedidoDelColapsoForzado(),
+                        colapsoForzadoEn(request));
+            }
             if (ejecucion.vista.estado() == Estado.CANCELADA) return;
             // Lo que quedó sin publicar: el colapso corta antes del siguiente límite, que cuenta
             // como cruzado para que ese tramo también se vea.
@@ -918,12 +924,9 @@ final class EjecucionesService {
             }
             ColapsoVista colapso = resumen.huboColapso() ? colapso(ejecucion, resumen) : null;
             if (colapso != null) {
-                boolean forzado = colapso.pedido() != null
-                        && Simulador.PEDIDO_COLAPSO_FORZADO.equals(colapso.pedido().id());
                 registrarEvento(ejecucion, "COLAPSO", colapso.instante(), null,
                         colapso.pedido() == null ? null : colapso.pedido().id(), null,
-                        forzado ? "Colapso forzado desde la configuración de la corrida."
-                                : "Primer pedido vencido sin entregar: la operación colapsó.");
+                        "Primer pedido vencido sin entregar: la operación colapsó.");
             }
             // La última ventana también se reproduce entera antes de declarar el fin.
             ejecucion.marcapasos.esperarCierre();

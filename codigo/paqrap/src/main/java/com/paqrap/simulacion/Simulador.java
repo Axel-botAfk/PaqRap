@@ -154,6 +154,7 @@ public final class Simulador {
     private Duration intervalo;
     private final boolean detenerAlColapsar;
     private LocalDateTime colapsoForzadoEn;
+    private String pedidoForzadoId;
     private PlanMantenimiento mantenimiento = PlanMantenimiento.vacio();
     private PlanAverias averias = PlanAverias.vacio();
     private final List<Averia> averiasRegistradasEnVivo = new ArrayList<>();
@@ -202,21 +203,25 @@ public final class Simulador {
         this.detenerAlColapsar = detenerAlColapsar;
     }
 
-    /** Id del pedido que provoca el colapso forzado; no sale de las ventas. */
-    public static final String PEDIDO_COLAPSO_FORZADO = "P-COLAPSO-FORZADO";
-
     /**
-     * Fuerza el colapso en un instante, para mostrarlo en una corrida que no colapsa sola.
+     * Fuerza el colapso en un instante, para ver cómo se presenta en una corrida que no colapsa
+     * sola.
      *
-     * Una hora antes entra a la cola el pedido {@link #PEDIDO_COLAPSO_FORZADO}, con una hora de
-     * plazo. No se le entrega al planificador, así que aparece en los planes como sin asignar y
-     * vence en ese instante por la regla normal de vencimiento. No ocupa unidades ni producto, de
-     * modo que hasta ahí la operación es la misma que sin forzar. Si un pedido real vence antes,
-     * ese es el colapso.
+     * Cuatro horas antes entra a la cola un pedido con el formato de los del archivo (el
+     * correlativo siguiente al último) y cuatro horas de plazo, el menor del caso. No se le
+     * entrega al planificador, así que aparece en los planes como sin asignar y vence en ese
+     * instante por la regla normal de vencimiento. No ocupa unidades ni producto, de modo que
+     * hasta ahí la operación es la misma que sin forzar. Si un pedido real vence antes, ese es
+     * el colapso. {@link #pedidoDelColapsoForzado()} dice cuál fue.
      */
     public Simulador conColapsoForzadoEn(LocalDateTime instante) {
         this.colapsoForzadoEn = instante;
         return this;
+    }
+
+    /** Id del pedido que provocó el colapso forzado en la última corrida; null si no hubo. */
+    public synchronized String pedidoDelColapsoForzado() {
+        return pedidoForzadoId;
     }
 
     /**
@@ -400,7 +405,8 @@ public final class Simulador {
         LocalDateTime fin = inicio.plus(horizonte);
 
         List<Pedido> porLlegar = new ArrayList<>(ventas);
-        Pedido forzado = pedidoDeColapsoForzado(inicio, fin);
+        Pedido forzado = pedidoDeColapsoForzado(inicio, fin, ventas);
+        synchronized (this) { pedidoForzadoId = forzado == null ? null : forzado.getId(); }
         if (forzado != null) porLlegar.add(forzado);
         porLlegar.sort((uno, otro) -> uno.getFechaRegistro().compareTo(otro.getFechaRegistro()));
 
@@ -1142,13 +1148,24 @@ public final class Simulador {
      * de cuatro en cada corte. La cola se multiplicaba sin que nadie pudiera llevarse esos trozos,
      * y el tiempo de cada planificación crecía con ella hasta pasarse del salto.
      */
-    private Pedido pedidoDeColapsoForzado(LocalDateTime inicio, LocalDateTime fin) {
+    private Pedido pedidoDeColapsoForzado(LocalDateTime inicio, LocalDateTime fin,
+                                          List<Pedido> ventas) {
         if (colapsoForzadoEn == null || colapsoForzadoEn.isAfter(fin)) return null;
-        LocalDateTime registro = colapsoForzadoEn.minusHours(1);
+        int plazo = 4;
+        LocalDateTime registro = colapsoForzadoEn.minusHours(plazo);
         if (registro.isBefore(inicio)) return null;
+        Set<String> usados = new HashSet<>();
+        int ultimo = 0;
+        for (Pedido venta : ventas) {
+            usados.add(venta.getId());
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^P-(\\d+)$").matcher(venta.getId());
+            if (m.matches()) ultimo = Math.max(ultimo, Integer.parseInt(m.group(1)));
+        }
+        String id;
+        do { id = String.format("P-%05d", ++ultimo); } while (usados.contains(id));
         Ciudad.Dimensiones ciudad = Ciudad.dimensiones();
-        return new Pedido(PEDIDO_COLAPSO_FORZADO, "FORZADO",
-                new Ubicacion(ciudad.ancho() / 2, ciudad.alto() / 2), 1, registro, 1);
+        return new Pedido(id, String.format("c%04d", 1000 + (ultimo * 7919) % 9000),
+                new Ubicacion(ciudad.ancho() / 2, ciudad.alto() / 2), 12, registro, plazo);
     }
 
     private void partirLosQueNadiePudoTomar(
@@ -1190,7 +1207,7 @@ public final class Simulador {
         List<Pedido> porVencimiento = new ArrayList<>(plan.getPedidosNoAsignados());
         porVencimiento.sort(java.util.Comparator.comparing(Pedido::getFechaLimite));
         for (Pedido sinAsignar : porVencimiento) {
-            if (!pendientes.contains(sinAsignar)) {
+            if (!pendientes.contains(sinAsignar) || sinAsignar.getId().equals(pedidoForzadoId)) {
                 continue;
             }
             int cantidad = sinAsignar.getCantidad();

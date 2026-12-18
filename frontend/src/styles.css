@@ -1574,6 +1574,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .reporte-kpis dd { margin: 3px 0 0; font: 800 16px Archivo; color: var(--ink); }
 .reporte-aviso, .reporte-colapso { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; font-size: 12.5px; line-height: 1.5; background: #fff7df; color: #6b4a00; border: 1px solid #f1d58a; }
 .reporte-colapso { background: var(--red-100); color: var(--red-d); border-color: var(--red-200); display: grid; gap: 3px; }
+.reporte-colapso b { font-size: 14px; }
+.reporte-titulo-colapso { color: var(--red-d); }
 .reporte-tabla { max-height: none; border: 1px solid var(--line); border-radius: 8px; }
 .reporte-tabla td { vertical-align: top; }
 .reporte-tabla td small { display: block; color: var(--suave); font-size: 10.5px; margin-top: 2px; }

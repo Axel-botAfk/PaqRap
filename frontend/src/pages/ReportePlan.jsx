@@ -48,7 +48,9 @@ export default function ReportePlan({ ejecucion, planes, alCerrar }) {
       tabIndex={-1} ref={dialogo} onClick={evento => evento.stopPropagation()}>
       <header className="reporte-cabecera">
         <div>
-          <h2 id="reporte-titulo">Reporte de la última planificación estable</h2>
+          <h2 id="reporte-titulo" className={colapso ? 'reporte-titulo-colapso' : undefined}>{colapso
+            ? `Colapso logístico a las ${fecha(colapso.instante)}`
+            : 'Reporte de la última planificación estable'}</h2>
           <p>{ESCENARIOS[ejecucion.escenario] || ejecucion.escenario} · {ETIQUETAS[ejecucion.estado] || ejecucion.estado}
             {' '}· inicio {fecha(ejecucion.inicio)}{resumen?.fin ? ` · fin ${fecha(resumen.fin)}` : ''}</p>
         </div>
@@ -64,8 +66,8 @@ export default function ReportePlan({ ejecucion, planes, alCerrar }) {
           el plan vigente por ahora y puede ser reemplazado por una replanificación. El reporte
           definitivo se presenta al finalizar.</p>}
 
-        {colapso && <div className="reporte-colapso">
-          <b>Colapso logístico a las {fecha(colapso.instante)}</b>
+        {colapso && <div className="reporte-colapso" role="alert">
+          <b>La operación colapsó: el pedido {colapso.pedido?.id || 'no disponible'} venció sin ser entregado.</b>
           <span>Primer pedido vencido: {colapso.pedido?.id || 'no disponible'} · ventana {numero(colapso.ventana)}
             {' '}· {minutos(colapso.milisegundosReales / 60000)} reales · entregados {numero(colapso.pedidosEntregados)},
             vencidos {numero(colapso.pedidosVencidos)}, en cola {numero(colapso.pedidosEnCola)} ·
@@ -87,6 +89,7 @@ export default function ReportePlan({ ejecucion, planes, alCerrar }) {
         </>}
 
         {!reporte ? <p className="vacio">Todavía no hay un plan publicado para esta corrida.</p> : <>
+          {colapso && <h3>Última planificación estable antes del colapso</h3>}
           <h3>Plan n.º {numero(reporte.indice + 1)} · calculado a las {fecha(reporte.reloj)}
             {reporte.hasta ? ` · vigente hasta ${fecha(reporte.hasta)}` : ''}</h3>
           <dl className="reporte-kpis">

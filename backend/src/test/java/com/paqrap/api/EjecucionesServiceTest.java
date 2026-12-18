@@ -252,6 +252,50 @@ class EjecucionesServiceTest {
     }
 
     @Test
+    void cincoDiasConColapsoForzadoVenceElTercerDiaAMediodia() throws Exception {
+        // Un solo pedido holgado: sin forzar, la corrida terminaría sin vencidos.
+        Files.writeString(datosTemporales.resolve("ventas.202609.txt"),
+                "01d02h00m:12,10,c0001,01,24\n");
+        Files.writeString(datosTemporales.resolve("bloqueo.2609.txt"), "");
+        servicio = crearServicio();
+        LocalDateTime inicio = LocalDateTime.of(2026, 9, 1, 0, 0);
+        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.PERIODO_5_DIAS,
+                Algoritmo.TABU, inicio, null, 7L, null, null, null, null, null, true)).id();
+        var fin = esperar(id);
+        assertEquals(Estado.COLAPSADA, fin.estado());
+        assertEquals("P-COLAPSO-FORZADO", fin.colapso().pedido().id());
+        assertEquals(LocalDateTime.of(2026, 9, 3, 12, 0), fin.colapso().instante());
+        assertEquals(1, fin.avance().pedidosVencidos());
+        assertEquals(1, fin.avance().pedidosEntregados(), "el pedido real se entrega igual");
+        // Se publica en los planes como sin asignar, para que la pantalla lo cuente al vencer.
+        boolean publicado = false;
+        for (long desde = 0; ; ) {
+            var pagina = servicio.planes(id, desde);
+            publicado |= pagina.planes().stream().flatMap(p -> p.noAsignados().stream())
+                    .anyMatch(p -> p.id().equals("P-COLAPSO-FORZADO"));
+            if (pagina.planes().isEmpty() || pagina.siguiente() <= desde) break;
+            desde = pagina.siguiente();
+        }
+        assertTrue(publicado, "el pedido forzado no apareció en ningún plan");
+        var eventos = servicio.eventosOperacion(id, 0).eventos();
+        assertTrue(eventos.stream().anyMatch(e -> e.tipo().equals("COLAPSO")
+                && e.detalle().contains("forzado")), eventos.toString());
+    }
+
+    @Test
+    void cincoDiasSinMarcaNoFuerzaElColapso() throws Exception {
+        Files.writeString(datosTemporales.resolve("ventas.202609.txt"),
+                "01d02h00m:12,10,c0001,01,24\n");
+        Files.writeString(datosTemporales.resolve("bloqueo.2609.txt"), "");
+        servicio = crearServicio();
+        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.PERIODO_5_DIAS,
+                Algoritmo.TABU, LocalDateTime.of(2026, 9, 1, 0, 0), null, 7L)).id();
+        var fin = esperar(id);
+        assertEquals(Estado.TERMINADA, fin.estado());
+        assertEquals(0, fin.avance().pedidosVencidos());
+    }
+
+    @Test
     void colapsoInformaPedidoInstanteYMetricas() throws Exception {
         // Plazo de una hora a 77 km del central: nadie llega a tiempo.
         Files.writeString(datosTemporales.resolve("ventas.202609.txt"),

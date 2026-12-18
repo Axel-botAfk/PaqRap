@@ -34,7 +34,9 @@ public final class ApiModels {
             /** Opcional: minutos simulados por ventana (Sc); se combina con Sa. */
             Integer minutosPorVentana,
             /** Opcional: segundos reales por ventana (Sa). */
-            Integer segundosPorVentana
+            Integer segundosPorVentana,
+            /** Solo 5 días: fuerza el colapso el tercer día a las 12:00. */
+            Boolean colapsoForzado
     ) {
         public CrearEjecucionRequest(Escenario escenario, Algoritmo algoritmo,
                 LocalDateTime inicio, Integer horizonteDias, Long semilla) {
@@ -45,6 +47,14 @@ public final class ApiModels {
                 LocalDateTime inicio, Integer horizonteDias, Long semilla, Integer pausaMs) {
             this(escenario, algoritmo, inicio, horizonteDias, semilla, pausaMs,
                     null, null, null, null);
+        }
+
+        public CrearEjecucionRequest(Escenario escenario, Algoritmo algoritmo,
+                LocalDateTime inicio, Integer horizonteDias, Long semilla, Integer pausaMs,
+                Integer duracionObjetivoMin, Integer velocidad, Integer minutosPorVentana,
+                Integer segundosPorVentana) {
+            this(escenario, algoritmo, inicio, horizonteDias, semilla, pausaMs,
+                    duracionObjetivoMin, velocidad, minutosPorVentana, segundosPorVentana, null);
         }
     }
 

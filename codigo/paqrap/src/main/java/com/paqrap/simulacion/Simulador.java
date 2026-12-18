@@ -153,6 +153,7 @@ public final class Simulador {
     private final List<Almacen> almacenes;
     private Duration intervalo;
     private final boolean detenerAlColapsar;
+    private LocalDateTime colapsoForzadoEn;
     private PlanMantenimiento mantenimiento = PlanMantenimiento.vacio();
     private PlanAverias averias = PlanAverias.vacio();
     private final List<Averia> averiasRegistradasEnVivo = new ArrayList<>();
@@ -199,6 +200,23 @@ public final class Simulador {
         this.parametros = Objects.requireNonNull(parametros);
         this.intervalo = Objects.requireNonNull(intervalo);
         this.detenerAlColapsar = detenerAlColapsar;
+    }
+
+    /** Id del pedido que provoca el colapso forzado; no sale de las ventas. */
+    public static final String PEDIDO_COLAPSO_FORZADO = "P-COLAPSO-FORZADO";
+
+    /**
+     * Fuerza el colapso en un instante, para mostrarlo en una corrida que no colapsa sola.
+     *
+     * Una hora antes entra a la cola el pedido {@link #PEDIDO_COLAPSO_FORZADO}, con una hora de
+     * plazo. No se le entrega al planificador, así que aparece en los planes como sin asignar y
+     * vence en ese instante por la regla normal de vencimiento. No ocupa unidades ni producto, de
+     * modo que hasta ahí la operación es la misma que sin forzar. Si un pedido real vence antes,
+     * ese es el colapso.
+     */
+    public Simulador conColapsoForzadoEn(LocalDateTime instante) {
+        this.colapsoForzadoEn = instante;
+        return this;
     }
 
     /**
@@ -382,6 +400,8 @@ public final class Simulador {
         LocalDateTime fin = inicio.plus(horizonte);
 
         List<Pedido> porLlegar = new ArrayList<>(ventas);
+        Pedido forzado = pedidoDeColapsoForzado(inicio, fin);
+        if (forzado != null) porLlegar.add(forzado);
         porLlegar.sort((uno, otro) -> uno.getFechaRegistro().compareTo(otro.getFechaRegistro()));
 
         Map<String, Vehiculo> unidades = new LinkedHashMap<>();
@@ -490,7 +510,12 @@ public final class Simulador {
 
                 observador.alIniciarPlanificacion(reloj);
                 long antes = System.nanoTime();
-                Solucion plan = planificarConContinuidad(estado, entregasEnCurso);
+                boolean forzadoEnCola = forzado != null && pendientes.contains(forzado);
+                EstadoOperacion aPlanificar = !forzadoEnCola ? estado : new EstadoOperacion(reloj,
+                        pendientes.stream().filter(p -> p != forzado).toList(),
+                        estado.getAlmacenes(), estado.getVehiculos());
+                Solucion plan = planificarConContinuidad(aPlanificar, entregasEnCurso);
+                if (forzadoEnCola) plan.agregarPedidosNoAsignados(List.of(forzado));
                 long ta = (System.nanoTime() - antes) / 1_000_000L;
                 computo += ta;
                 iteraciones++;
@@ -1117,6 +1142,15 @@ public final class Simulador {
      * de cuatro en cada corte. La cola se multiplicaba sin que nadie pudiera llevarse esos trozos,
      * y el tiempo de cada planificación crecía con ella hasta pasarse del salto.
      */
+    private Pedido pedidoDeColapsoForzado(LocalDateTime inicio, LocalDateTime fin) {
+        if (colapsoForzadoEn == null || colapsoForzadoEn.isAfter(fin)) return null;
+        LocalDateTime registro = colapsoForzadoEn.minusHours(1);
+        if (registro.isBefore(inicio)) return null;
+        Ciudad.Dimensiones ciudad = Ciudad.dimensiones();
+        return new Pedido(PEDIDO_COLAPSO_FORZADO, "FORZADO",
+                new Ubicacion(ciudad.ancho() / 2, ciudad.alto() / 2), 1, registro, 1);
+    }
+
     private void partirLosQueNadiePudoTomar(
             Solucion plan,
             List<Pedido> pendientes,

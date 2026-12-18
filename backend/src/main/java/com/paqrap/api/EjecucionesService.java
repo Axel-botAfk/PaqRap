@@ -722,6 +722,7 @@ final class EjecucionesService {
                     || request.escenario() == Escenario.PERIODO_5_DIAS;
             Simulador simulador = new Simulador(planificador, ruteo,
                     almacenesBase, parametros, latido, detenerAlColapsar)
+                    .conColapsoForzadoEn(colapsoForzadoEn(request))
                     .conMantenimiento(entrada.mantenimiento())
                     .conEventosDeBloqueo(mapa)
                     .conIntervaloMinimo(minimo)
@@ -917,9 +918,12 @@ final class EjecucionesService {
             }
             ColapsoVista colapso = resumen.huboColapso() ? colapso(ejecucion, resumen) : null;
             if (colapso != null) {
+                boolean forzado = colapso.pedido() != null
+                        && Simulador.PEDIDO_COLAPSO_FORZADO.equals(colapso.pedido().id());
                 registrarEvento(ejecucion, "COLAPSO", colapso.instante(), null,
                         colapso.pedido() == null ? null : colapso.pedido().id(), null,
-                        "Primer pedido vencido sin entregar: la operación colapsó.");
+                        forzado ? "Colapso forzado desde la configuración de la corrida."
+                                : "Primer pedido vencido sin entregar: la operación colapsó.");
             }
             // La última ventana también se reproduce entera antes de declarar el fin.
             ejecucion.marcapasos.esperarCierre();
@@ -1083,6 +1087,13 @@ final class EjecucionesService {
                 }
             }
         }
+    }
+
+    /** Tercer día de la 5D a las 12:00, solo si se pidió forzar el colapso. */
+    static LocalDateTime colapsoForzadoEn(CrearEjecucionRequest request) {
+        if (request.escenario() != Escenario.PERIODO_5_DIAS
+                || !Boolean.TRUE.equals(request.colapsoForzado())) return null;
+        return request.inicio().toLocalDate().plusDays(2).atTime(12, 0);
     }
 
     private ColapsoVista colapso(Ejecucion ejecucion, ResumenSimulacion resumen) {

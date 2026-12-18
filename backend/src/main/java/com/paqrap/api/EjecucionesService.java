@@ -717,9 +717,11 @@ final class EjecucionesService {
             // En las simulaciones se conserva la cadencia por eventos (latido 30 min, mínimo 15).
             Duration latido = ejecucion.diaria ? ejecucion.ritmo.saltoDelConsumo() : Duration.ofMinutes(30);
             Duration minimo = ejecucion.diaria ? latido : Duration.ofMinutes(15);
+            // La 5D y el colapso se detienen en el primer pedido vencido; la operación diaria sigue.
+            boolean detenerAlColapsar = request.escenario() == Escenario.COLAPSO
+                    || request.escenario() == Escenario.PERIODO_5_DIAS;
             Simulador simulador = new Simulador(planificador, ruteo,
-                    almacenesBase, parametros, latido,
-                    request.escenario() == Escenario.COLAPSO)
+                    almacenesBase, parametros, latido, detenerAlColapsar)
                     .conMantenimiento(entrada.mantenimiento())
                     .conEventosDeBloqueo(mapa)
                     .conIntervaloMinimo(minimo)

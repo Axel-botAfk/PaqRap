@@ -232,6 +232,26 @@ class EjecucionesServiceTest {
     }
 
     @Test
+    void cincoDiasSeDetieneEnElPrimerVencido() throws Exception {
+        // Plazo de una hora a 77 km del central: vence el primer día, mucho antes de los cinco.
+        Files.writeString(datosTemporales.resolve("ventas.202609.txt"),
+                "01d00h26m:69,49,c0001,06,1\n03d10h00m:12,10,c0002,01,24\n");
+        Files.writeString(datosTemporales.resolve("bloqueo.2609.txt"), "");
+        servicio = crearServicio();
+        LocalDateTime inicio = LocalDateTime.of(2026, 9, 1, 0, 0);
+        UUID id = servicio.crear(new CrearEjecucionRequest(Escenario.PERIODO_5_DIAS,
+                Algoritmo.TABU, inicio, null, 7L)).id();
+        var fin = esperar(id);
+        assertEquals(Estado.COLAPSADA, fin.estado());
+        assertNotNull(fin.colapso());
+        assertEquals("P-00001", fin.colapso().pedido().id());
+        assertTrue(fin.colapso().instante().isBefore(inicio.plusDays(1)), fin.colapso().instante().toString());
+        assertEquals(1, fin.avance().pedidosVencidos());
+        assertTrue(fin.ritmo().ventana() < fin.ritmo().ventanas(),
+                "siguió hasta la ventana " + fin.ritmo().ventana());
+    }
+
+    @Test
     void colapsoInformaPedidoInstanteYMetricas() throws Exception {
         // Plazo de una hora a 77 km del central: nadie llega a tiempo.
         Files.writeString(datosTemporales.resolve("ventas.202609.txt"),

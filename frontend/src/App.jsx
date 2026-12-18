@@ -506,12 +506,22 @@ export default function App() {
       if (!activo || consultando || completo) return;
       consultando = true;
       try {
-        const pagina = await api.planes(id, siguiente);
-        if (!activo) return;
-        if (pagina.primero > siguiente) setPlanes(pagina.planes);
-        else if (pagina.planes.length) setPlanes(actual => [...actual, ...pagina.planes]);
-        siguiente = pagina.siguiente;
-        completo = pagina.completo && pagina.planes.length < 100;
+        // Las páginas se piden seguidas y se publican juntas. Con un historial a medias (al
+        // recargar una corrida larga) los pedidos de los primeros planes tienen el plazo vencido
+        // pero su entrega está en planes que aún no llegaron: salían como vencidos y volvían a 0.
+        let lote = [];
+        let reemplazar = false;
+        for (;;) {
+          const pagina = await api.planes(id, siguiente);
+          if (!activo) return;
+          if (pagina.primero > siguiente) { lote = [...pagina.planes]; reemplazar = true; }
+          else lote.push(...pagina.planes);
+          siguiente = pagina.siguiente;
+          completo = pagina.completo && pagina.planes.length < 100;
+          if (pagina.planes.length < 100) break;
+        }
+        if (reemplazar) setPlanes(lote);
+        else if (lote.length) setPlanes(actual => [...actual, ...lote]);
       } catch (e) {
         if (activo) setAviso(`No se pudo recuperar el historial de planes: ${e.message}`);
       } finally { consultando = false; }
